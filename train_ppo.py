@@ -1,0 +1,80 @@
+import os, sys
+import yaml
+from pathlib import Path
+from stable_baselines3 import PPO
+from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
+from gymnasium.wrappers import TimeLimit
+from wsi_env import WSIObservationEnv, list_svs
+
+from pooling_wrappers.GlobalPoolObs import GlobalPoolObs
+from utils import ppo_folder_name
+
+
+if __name__ == "__main__":
+
+    config_file = Path("config.yaml")
+    if len(sys.argv) > 1:
+        config_file = sys.argv[1]
+
+    if not config_file.is_file():
+        raise FileNotFoundError(f"Arquivo {config_file} não encontrado.")
+
+    with open(config_file, "r", encoding="utf-8") as f:
+        CFG = yaml.safe_load(f)
+
+    svs_files = list_svs(CFG["data"]["svs_glob"])
+    if not svs_files:
+        raise SystemExit("Nenhum .svs encontrado. Ajuste o caminho em svs_glob.")
+
+    output_path = Path(ppo_folder_name(
+        CFG["exp"]["name"],
+        env="WSIObservation",
+        pool="GlobalPoolObs"
+    ))
+    output_path.mkdir(parents=True, exist_ok=True)
+    current_directory = Path.cwd()
+    os.chdir(str(output_path))
+
+    def make_env(seed: int, rank: int):
+        def _fn():
+            env = WSIObservationEnv(
+                svs_files,
+                **CFG["env"]
+            )
+            env = GlobalPoolObs(env)
+            # env = TimeLimit(env, max_episode_steps=20)
+            # env.reset(seed=seed + rank)
+            return env
+        return _fn
+
+    n_envs = CFG["vec"]["n_envs"]
+    
+    if n_envs == 1:
+        env = make_env(seed=CFG["vec"]["seed"], rank=1)()
+    else:
+        env = SubprocVecEnv([make_env(seed=CFG["vec"]["seed"], rank=i) for i in range(n_envs)])
+        env = VecMonitor(env, filename=None)
+    model = PPO(
+        "MlpPolicy", env,
+        **CFG["ppo"]
+    )
+    model.learn(**CFG["learn"])
+
+    obs, info = env.reset()
+    ep_r = 0.0
+    while True:
+        # pega a ação mais provável / média (argmax em discreto; média da Gaussiana em contínuo)
+        action, _ = model.predict(obs, deterministic=True)
+        obs, r, term, trunc, _ = env.step(action)
+        ep_r += r
+        if term or trunc:
+            break
+    print("Recompensa do episódio (PPO):", ep_r)
+
+    # Visualização da trajetória aprendida
+    env.render(mode="path", save_path="ppo_observation_path.png")
+    print(f"Figura salva em: ppo_observation_path.png")
+
+    os.chdir(str(current_directory))
+
+    env.close()

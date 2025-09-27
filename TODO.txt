@@ -1,0 +1,116 @@
+1) Representação (Features)
+--------------------------
+Quick wins
+- Embeddings auto-supervisionados por tile (DINOv2, MoCo-v3, CLIP-ViT). Pré-computar em 2–3 escalas (ex.: 2.5×, 5×, 10×) e congelar.
+- Máscara de tecido + mapa de saliência barato (ex.: HSV/Otsu/hematoxilina) para filtrar fundo e priorizar regiões ricas.
+- Normalizar por-slide (z-score/LayerNorm) e concatenar posição (x_norm, y_norm) + flag visited.
+
+Moonshots
+- SSL no seu domínio (treinar encoder com todas as WSIs internas).
+- Estatísticas morfológicas: contagens de núcleos/glandas/epiderme via segmentadores leves; anexar ao vetor de estado.
+- Multi-escala explícita: concatenar embeddings de 2–3 magnifications no estado.
+
+2) Política (Seleção de Regiões)
+--------------------------------
+Quick wins
+- Hierárquico (coarse→fine): nível A escolhe região, nível B escolhe subpatch. Reduz espaço de ação e foca atenção.
+- GNN sobre grafo de tiles (adjacência 4/8-conexa): actor-critic com message passing para contexto espacial.
+
+Moonshots
+- Transformer com memória (keys/values dos tiles visitados) para evitar revisitas e planejar sequências.
+- Model-based RL leve: aprender modelo de valor esperado em vizinhança para look-ahead (1–2 passos) ou MCTS raso.
+
+3) Recompensa e Objetivos
+-------------------------
+Quick wins
+- “Final-only” com cabeça MIL/CLAM no topo (classificação slide-level) + recompensas auxiliares por passo (value prediction por tile).
+- Bônus de incerteza (exploração): MC-Dropout/ensemble no classificador do slide ou entropy bonus condicional.
+- “Mixed reward”: heurística de tecido por passo + bônus final de rótulo (acerto).
+
+Moonshots
+- Aprendizado ativo com MIL: política coleta tiles que maximizam ganho de informação do agregador MIL; joint training.
+- Information gain / GFlowNets: favorecer múltiplas rotas boas, promovendo diversidade de caminhos diagnósticos.
+
+4) Estabilidade e Eficiência de Amostragem
+------------------------------------------
+Quick wins
+- Curriculum: começar por WSIs “fáceis” (alta fração de tecido/lesão) → progredir para difíceis.
+- Imitation warm-start: behavior cloning a partir de paths heurísticos (“sempre ir para regiões de alta saliência”) ou experts.
+- Replay prioritizado/Offline RL: priorizar trajetórias com alto TD-error/alta recompensa.
+
+Moonshots
+- Multi-task: objetivos auxiliares (contagem de núcleos, detecção de estruturas) ajudam a generalizar.
+- Domain generalization: augments por scanner/site, AdaIN/StyleAug e camadas condicionadas por “site id”.
+
+5) I/O, Cache e Paralelismo (Performance)
+-----------------------------------------
+Quick wins
+- Prefetch de vizinhança do último tile e cache multinível: disco→RAM (zstd/lz4)→GPU (batches).
+- VectorEnv real (4–8 envs) com “pinning” de slides para reduzir reaberturas do OpenSlide.
+- Reduzir leituras gigantes no nível 0 com janelas limitadas (ex.: 1024×1024) e/ou usar níveis intermediários de zoom quando possível.
+
+Moonshots
+- FAISS para retrieval de tiles promissores (usando embeddings low-mag) → política consulta top-K vizinhos antes de agir.
+- Sharding inteligente por WSI e streaming assíncrono para GPUs múltiplas.
+
+6) Cabeça de Decisão (MIL) no Topo
+----------------------------------
+Quick wins
+- Trocar média/max por attention MIL (estilo CLAM), calibrar (temperature scaling) e usar pequeno ensemble.
+- Heads condicionadas por domínio (hypernets) para variações de cor/scanner.
+
+Moonshots
+- Treino conjunto RL + MIL: o gradiente do MIL guia advantage shaping/valor do estado (auxilia a política a “saber o que importa”).
+
+7) Métricas e Protocolo de Avaliação
+------------------------------------
+- Curvas AUC/F1 por número de passos (5, 10, 20): ganhar cedo é diferencial.
+- Tempo/slide (ms), cobertura de área visitada (%), número de leituras nível 0.
+- Ablations claras: RGB vs DINO; GNN vs MLP; final-only vs mixed; sem vs com bônus de incerteza.
+- Generalização cross-site: treinar em hospital A e testar no B (scanner diferente).
+
+8) Explicabilidade
+------------------
+- Heatmaps cumulativos de “valor esperado” e incerteza no grid ao longo do episódio.
+- Trilhas multi-episódio (sobrepor trajetórias boas/ruins em um mesmo WSI).
+- Relato textual do racional (“fui a X porque Y”), destacando sub-regiões e evidências (patches).
+
+Plano de Implementação (Ação Imediata)
+--------------------------------------
+1. Trocar meanRGB→embeddings:
+   - Pré-computar DINOv2 (ou CLIP) em tiles low-mag (downsample fixo p/ 224px). Salvar .npy por slide.
+   - No env, carregar embedding por tile e concatenar [x_norm, y_norm, visited].
+2. Política GNN:
+   - Grafo de adjacência entre tiles; actor-critic com 2–3 camadas de message passing.
+3. Recompensa “mixed” + incerteza:
+   - r_step = α * tissue/saliência; r_final = +1/-1 via MIL; r_bonus = β * uncertainty.
+4. I/O e paralelismo:
+   - VectorEnv + cache de read_region; prefetch de vizinhança.
+5. Avaliação padronizada:
+   - Script: AUC vs passos, tempo/slide, cobertura, ablations; salvar gráficos e tabelas.
+
+Pseudo-código (alto nível)
+--------------------------
+# Precompute embeddings
+for slide in slides:
+    for tile in grid(slide, level=scan):
+        img = read_tile_224(slide, tile)
+        z[tile] = Encoder(img)    # DINO/CLIP (congelado)
+    save(z)
+
+# Estado do env
+obs[tile] = concat([z[tile], x_norm, y_norm, visited])
+
+# Política
+G = (V=tiles, E=adjacencia)
+h = GNN(G, node_feats=obs)
+pi(a|G) = softmax(MLP(h))
+
+# Recompensa
+r_step   = alpha * tissue_or_saliens
+r_final  = +1/-1 via MIL(tiles_visitados)
+r_uncert = beta * uncertainty
+r_total  = r_step + r_uncert + (done ? r_final : 0)
+
+# Treino
+Optim: PPO/A2C com Replay Prioritizado + Curriculum + (opcional) Behavior Cloning inicial

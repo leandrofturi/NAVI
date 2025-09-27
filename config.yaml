@@ -1,0 +1,31 @@
+# parâmetros para treino PPO no WSIObservationEnv
+
+exp:
+  name: "train_ppo"
+
+data:
+  # Glob com os seus .svs
+  svs_glob: "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/*.svs"
+
+env:
+  max_steps: 20
+  reward_mode: "tissue"
+  labels_csv: null
+  positive_labels: ["1", "true", "pos", "positive"]
+  seed: 0
+
+vec:
+  n_envs: 1
+  seed: 42
+
+ppo:
+  device: "cpu"
+  verbose: 1
+  tensorboard_log: "tb_logs"
+
+learn:
+  total_timesteps: 500
+  progress_bar: true
+  tb_log_name: "ppo_wsi_run"
+  log_interval: 1
+  reset_num_timesteps: true
