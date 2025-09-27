@@ -14,3 +14,6 @@ class GlobalPoolObs(ObservationWrapper):
 
     def observation(self, obs):
         return obs.mean(axis=0, keepdims=False).astype(np.float32)
+
+    def render(self, *args, **kwargs):
+        return self.env.render(*args, **kwargs)

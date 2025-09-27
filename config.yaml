@@ -13,6 +13,7 @@ env:
   labels_csv: null
   positive_labels: ["1", "true", "pos", "positive"]
   seed: 0
+  fixed_grid: [32, 32]
 
 vec:
   n_envs: 1

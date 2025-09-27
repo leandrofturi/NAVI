@@ -43,7 +43,7 @@ if __name__ == "__main__":
             )
             env = GlobalPoolObs(env)
             # env = TimeLimit(env, max_episode_steps=20)
-            # env.reset(seed=seed + rank)
+            env.reset(seed=seed + rank)
             return env
         return _fn
 
@@ -72,7 +72,7 @@ if __name__ == "__main__":
     print("Recompensa do episódio (PPO):", ep_r)
 
     # Visualização da trajetória aprendida
-    env.render(mode="path", save_path="ppo_observation_path.png")
+    env.render(save_path="ppo_observation_path.png")
     print(f"Figura salva em: ppo_observation_path.png")
 
     os.chdir(str(current_directory))

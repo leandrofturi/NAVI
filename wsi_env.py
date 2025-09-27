@@ -1,4 +1,5 @@
 import os, glob
+import math
 from typing import Iterable, Optional
 import csv
 import numpy as np
@@ -32,8 +33,22 @@ def list_svs(path_or_glob: str, recursive: bool = True) -> list[str]:
     return sorted(paths)
 
 
+def _tile_grid_fixed(level_w: int, level_h: int, nx: int, ny: int):
+    """Divide o nível de varredura em nx x ny células exatas (sem faltar/duplicar)"""
+    xs = [int(math.floor(i * level_w / nx)) for i in range(nx)] + [level_w]
+    ys = [int(math.floor(j * level_h / ny)) for j in range(ny)] + [level_h]
+    rects = []
+    for j in range(ny):
+        for i in range(nx):
+            x0, x1 = xs[i], xs[i+1]
+            y0, y1 = ys[j], ys[j+1]
+            w, h = max(1, x1 - x0), max(1, y1 - y0)
+            rects.append((x0, y0, w, h))
+    return rects
+
+
 def _tile_grid(level_w: int, level_h: int, tile_size: int, stride: Optional[int]) -> list[tuple[int,int,int,int]]:
-    """Gera lista de retângulos (x, y, w, h) que cobrem o nível de varredura."""
+    """Gera lista de retângulos (x, y, w, h) que cobrem o nível de varredura"""
     stride = stride or tile_size
     xs = list(range(0, level_w, stride))
     ys = list(range(0, level_h, stride))
@@ -117,6 +132,7 @@ class WSIObservationEnv(gym.Env):
         max_steps: int = 20,
         reward_mode: str = "tissue",  # "tissue" | "final_label" | "mixed"
         slide_sampling: str = "random",  # "random" | "sequential"
+        fixed_grid: tuple[int,int] | None = None,
         labels_csv: str | None = None,  # caminho p/ CSV com slide_path,label
         positive_labels: Iterable[str] = ("1", "true", "pos", "positive"),
         tissue_reward_scale: float = 1.0,
@@ -160,6 +176,13 @@ class WSIObservationEnv(gym.Env):
         # Espaços placeholders (corrigidos no reset)
         self.observation_space = spaces.Box(low=0.0, high=1.0, shape=(1, self.feat_dim), dtype=np.float32)
         self.action_space = spaces.Discrete(1)
+
+        self.fixed_grid = fixed_grid
+        if self.fixed_grid is not None:
+            nx, ny = self.fixed_grid
+            self._n_actions = int(nx) * int(ny)
+            # fixa o espaço de ação desde já
+            self.action_space = spaces.Discrete(self._n_actions)
 
         # Estado dinâmico
         self.slide: Optional[openslide.OpenSlide] = None
@@ -205,14 +228,23 @@ class WSIObservationEnv(gym.Env):
 
         # Grid de tiles no nível de varredura
         w_scan, h_scan = self.slide.level_dimensions[self.level_scan]
-        rects = _tile_grid(w_scan, h_scan, self.tile_size, self.stride)
-        self.rects = rects
-        n_tiles = len(self.rects)
-        assert n_tiles > 0, "Nenhum tile gerado - ajuste tile_size/stride."
+        if self.fixed_grid is not None:
+            nx, ny = self.fixed_grid
+            rects = _tile_grid_fixed(w_scan, h_scan, nx, ny)
+            n_tiles = len(rects)
+            assert n_tiles == self._n_actions  # espaço de ação já foi fixado no __init__
+        else:
+            rects = _tile_grid(w_scan, h_scan, self.tile_size, self.stride)    
+            n_tiles = len(rects)
+            assert n_tiles > 0, "Nenhum tile gerado - ajuste tile_size/stride."
 
-        # Ajusta spaces
-        self.observation_space = spaces.Box(low=0.0, high=1.0, shape=(n_tiles, self.feat_dim), dtype=np.float32)
-        self.action_space = spaces.Discrete(n_tiles)
+            # Como n_tiles varia neste modo, ajuste os spaces aqui
+            self.observation_space = spaces.Box(
+                low=0.0, high=1.0, shape=(n_tiles, self.feat_dim), dtype=np.float32
+            )
+            self.action_space = spaces.Discrete(n_tiles)
+
+        self.rects = rects
 
         # Extrai features iniciais (RGB médio) do nível 0 com downsample
         feats = np.zeros((n_tiles, self.feat_dim), dtype=np.float32)

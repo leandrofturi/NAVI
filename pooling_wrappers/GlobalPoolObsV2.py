@@ -24,3 +24,6 @@ class GlobalPoolObsV2(ObservationWrapper):
         q75  = np.quantile(obs, 0.75, axis=0)
         visited_ratio = float(obs[:, 5].mean()) if obs.shape[1] > 5 else 0.0
         return np.concatenate([mean, std, mn, mx, q25, q75, np.array([visited_ratio], dtype=np.float32)], axis=0).astype(np.float32)
+
+    def render(self, *args, **kwargs):
+        return self.env.render(*args, **kwargs)
