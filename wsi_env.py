@@ -1,11 +1,12 @@
+import matplotlib as mpl
+mpl.use("Agg", force=True)
+
 import os, glob
 import math
 from typing import Iterable, Optional
+from collections import deque
 import csv
 import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.patches as patches
-from matplotlib import cm
 from PIL import Image
 import gymnasium as gym
 from gymnasium import spaces
@@ -82,6 +83,9 @@ def _tissue_fraction(arr_uint8_rgb: np.ndarray) -> float:
     delta = cmax - cmin
     S = np.where(cmax == 0, 0.0, delta / (cmax + 1e-8))
     V = cmax
+    # Saturação S > 0.10 (não é cinza/muito apagado)
+    # Brilho V > 0.15 (não é escuro demais)
+    # Brilho V < 0.98 (não é branco/quase saturado)
     mask = (S > 0.10) & (V > 0.15) & (V < 0.98)
     return float(mask.mean())
 
@@ -129,7 +133,7 @@ class WSIObservationEnv(gym.Env):
         stride: int | None = None,
         obs_downsample: int = 64,
         zoom_read_limit: tuple[int, int] = (1024, 1024),
-        max_steps: int = 20,
+        max_steps: float = 0.2,  # se <= 1, area do slide. > 1, iterações
         reward_mode: str = "tissue",  # "tissue" | "final_label" | "mixed"
         slide_sampling: str = "random",  # "random" | "sequential"
         fixed_grid: tuple[int,int] | None = None,
@@ -139,7 +143,7 @@ class WSIObservationEnv(gym.Env):
         label_reward_positive: float = 1.0,
         label_reward_negative: float = -1.0,
         seed: int | None = None,
-        output_path: str = None
+        auto_save_dir: str = "steps"  # alterar se vários workers
     ):
         super().__init__()
         assert len(svs_paths) > 0, "Forneça ao menos um arquivo .svs"
@@ -154,6 +158,7 @@ class WSIObservationEnv(gym.Env):
         self.stride = int(stride) if stride is not None else None
         self.obs_downsample = int(obs_downsample)
         self.zoom_read_limit = (int(zoom_read_limit[0]), int(zoom_read_limit[1]))
+        self._in_max_steps = max_steps
         self.max_steps = int(max_steps)
 
         # Visitação
@@ -161,6 +166,7 @@ class WSIObservationEnv(gym.Env):
         self._seq_ptr = 0
         self._order = np.arange(len(self.svs_paths))
         self.np_rng.shuffle(self._order)
+        self.auto_save_dir = auto_save_dir
 
         # Recompensa / rótulos
         assert reward_mode in {"tissue", "final_label", "mixed"}
@@ -184,6 +190,9 @@ class WSIObservationEnv(gym.Env):
             # fixa o espaço de ação desde já
             self.action_space = spaces.Discrete(self._n_actions)
 
+            if self._in_max_steps <= 1:
+                self.max_steps = math.ceil(self._in_max_steps * self._n_actions)
+
         # Estado dinâmico
         self.slide: Optional[openslide.OpenSlide] = None
         self.slide_idx = -1
@@ -204,6 +213,7 @@ class WSIObservationEnv(gym.Env):
             return None
         return self.labels_map.get(path) or self.labels_map.get(os.path.basename(path))
 
+
     def _pick_slide_idx(self):
         if self.slide_sampling == "sequential":
             idx = int(self._order[self._seq_ptr])
@@ -212,6 +222,7 @@ class WSIObservationEnv(gym.Env):
                 self.np_rng.shuffle(self._order)  # nova época
             return idx
         return int(self.np_rng.integers(0, len(self.svs_paths)))
+
 
     def _open_random_slide(self):
         # Escolhe e abre slide
@@ -244,6 +255,9 @@ class WSIObservationEnv(gym.Env):
             )
             self.action_space = spaces.Discrete(n_tiles)
 
+            if self._in_max_steps <= 1:
+                self.max_steps = math.ceil(self._in_max_steps * n_tiles)
+
         self.rects = rects
 
         # Extrai features iniciais (RGB médio) do nível 0 com downsample
@@ -266,11 +280,15 @@ class WSIObservationEnv(gym.Env):
         self.steps = 0
         self._visited_order = []
 
+        # Recompensa imediata por tile
+        self._tile_rewards = np.full((n_tiles,), np.nan, dtype=np.float32)
+
         # Rótulo do episódio
         self.current_label = self._label_for_path(path)
 
         # limpa cache de thumbnail
         self._last_thumb = None
+
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
@@ -283,6 +301,7 @@ class WSIObservationEnv(gym.Env):
         info = {"slide_path": self.svs_paths[self.slide_idx], "label": self.current_label}
         return self.features.copy(), info
 
+
     def step(self, action):
         action = int(action)
         assert 0 <= action < self.action_space.n, "Ação fora do intervalo."
@@ -290,6 +309,7 @@ class WSIObservationEnv(gym.Env):
         terminated = False
         truncated = False
         reward = 0.0
+        tile_r = None
 
         # guarda ordem de visita
         if not self.visited[action]:
@@ -297,8 +317,8 @@ class WSIObservationEnv(gym.Env):
 
         if self.reward_mode in {"tissue", "mixed"}:
             if self.visited[action]:
-                # penaliza re-visita levemente
-                reward += -0.01
+                # penaliza re-visita
+                reward += -0.1
             else:
                 (x, y, w, h) = self.rects[action]
                 down = float(self.slide.level_downsamples[self.level_scan])
@@ -309,7 +329,9 @@ class WSIObservationEnv(gym.Env):
                 region0 = self.slide.read_region((x0, y0), 0, (rw, rh)).convert("RGB")
                 arr0 = _pil_to_np_rgb(region0)
                 frac = _tissue_fraction(arr0)
-                reward += self.tissue_reward_scale * frac
+                step_reward = self.tissue_reward_scale * frac
+                reward += step_reward
+                tile_r = step_reward
 
                 # atualização local RGB + visited
                 mr, mg, mb = _mean_rgb(arr0)
@@ -324,6 +346,10 @@ class WSIObservationEnv(gym.Env):
                         0.9 * self.features[not_visited_idx, 0:3] + 0.1 * np.array([mr, mg, mb])[None, :]
                     )
 
+        # registre recompensa desse tile (se houve)
+        if tile_r is not None:
+            self._tile_rewards[action] = float(tile_r)
+
         # marca como visitado (independente do modo)
         self.visited[action] = True
 
@@ -337,26 +363,38 @@ class WSIObservationEnv(gym.Env):
                 lbl_ok = str(self.current_label).lower() in self.positive_labels
                 reward += self.label_reward_positive if lbl_ok else self.label_reward_negative
 
+        try:
+            self.save_visit(self.steps, action, self.auto_save_dir, tile_limit=self.zoom_read_limit)
+        except Exception:
+            pass
+    
         info = {}
         return self.features.copy(), reward, terminated, truncated, info
+
 
     def close(self):
         if self.slide is not None:
             self.slide.close()
             self.slide = None
 
-    def render(self, mode: str = "path", save_path: Optional[str] = None, fig_size=(8, 8), dpi: int = 150):
+
+    def render(self, save_path: str = "images",
+            fig_size=(8, 8), dpi: int = 150,
+            overlay: Optional[str] = "reward",  # None | "reward"
+            annotate: bool = False):  # escreve o valor normalizado no tile
         """
-        Desenha thumbnail do slide + tiles visitados (gradiente Start->End).
+        Desenha thumbnail do slide + tiles visitados (gradiente Start->End)
+        Se overlay="reward", pinta cada tile com a recompensa normalizada (min-max entre tiles visitados/medidos).
         """
-        assert mode == "path", "Render suporta apenas mode='path' neste ambiente."
-        
+        import matplotlib.pyplot as plt
+        import matplotlib.patches as patches
+        from matplotlib import cm
+
         if self.slide is None or self.rects is None:
             raise RuntimeError("Chame render() após reset() e pelo menos um step().")
 
-        # thumbnail (cacheia para repetidas renderizações)
+        # thumbnail (cache)
         if self._last_thumb is None:
-            # Thumbnail a partir do nível 0 para 1024px no maior lado
             level0_w, level0_h = self.slide.level_dimensions[0]
             max_side = 1024
             scale = max_side / max(level0_w, level0_h)
@@ -364,42 +402,145 @@ class WSIObservationEnv(gym.Env):
             self._last_thumb = self.slide.get_thumbnail(size).convert("RGB")
         thumb = self._last_thumb
 
-        # fatores para mapear coords do nível scan → thumbnail (que é do nível 0)
         down = float(self.slide.level_downsamples[self.level_scan])
         level0_w, level0_h = self.slide.level_dimensions[0]
         sx = thumb.size[0] / level0_w
         sy = thumb.size[1] / level0_h
 
-        # colormap do caminho
-        visited_order = self._visited_order or []
-        n_vis = len(visited_order)
-
         fig, ax = plt.subplots(figsize=fig_size)
         ax.imshow(thumb)
 
-        if n_vis > 0:
-            cmap = cm.get_cmap("viridis", n_vis)
+        if overlay == "reward" and hasattr(self, "_tile_rewards") and self._tile_rewards is not None:
+            vals = self._tile_rewards.copy()
+            mask = ~np.isnan(vals)
+            if mask.any():
+                vmin = float(np.min(vals[mask]))
+                vmax = float(np.max(vals[mask]))
+                denom = (vmax - vmin) if (vmax - vmin) > 1e-8 else 1.0
+                norm = np.zeros_like(vals, dtype=np.float32)
+                norm[mask] = (vals[mask] - vmin) / denom
+                cmap = cm.get_cmap("magma")
+                for i, (x, y, w, h) in enumerate(self.rects):
+                    x0 = (x * down) * sx; y0 = (y * down) * sy
+                    w0 = (w * down) * sx; h0 = (h * down) * sy
+                    if mask[i]:
+                        fc = cmap(float(norm[i]))
+                        rect = patches.Rectangle((x0, y0), w0, h0,
+                                                linewidth=0.75, edgecolor="black",
+                                                facecolor=fc, alpha=0.35)
+                    else:
+                        rect = patches.Rectangle((x0, y0), w0, h0,
+                                                linewidth=0.5, edgecolor="black",
+                                                facecolor="none", alpha=0.8)
+                    ax.add_patch(rect)
+                    if annotate and mask[i]:
+                        ax.text(x0 + w0/2, y0 + h0/2, f"{norm[i]:.2f}",
+                                ha="center", va="center", fontsize=6,
+                                color="black", bbox=dict(fc="white", alpha=0.6, lw=0))
+
+                sm = mpl.cm.ScalarMappable(cmap=cmap, norm=mpl.colors.Normalize(vmin=0.0, vmax=1.0))
+                sm.set_array([])
+                cbar = plt.colorbar(sm, ax=ax, fraction=0.035, pad=0.01)
+                cbar.set_label("Recompensa normalizada", fontsize=8)
+
+        visited_order = self._visited_order or []
+        if len(visited_order) > 0:
+            cmap_path = cm.get_cmap("viridis", len(visited_order))
             for step, idx in enumerate(visited_order):
                 x, y, w, h = self.rects[idx]
-                x0 = (x * down) * sx
-                y0 = (y * down) * sy
-                w0 = (w * down) * sx
-                h0 = (h * down) * sy
-                rect = patches.Rectangle(
-                    (x0, y0), w0, h0,
-                    linewidth=1.25,
-                    edgecolor=cmap(step),
-                    facecolor="none"
-                )
+                x0 = (x * down) * sx; y0 = (y * down) * sy
+                w0 = (w * down) * sx; h0 = (h * down) * sy
+                rect = patches.Rectangle((x0, y0), w0, h0,
+                                        linewidth=1.25, edgecolor=cmap_path(step),
+                                        facecolor="none")
                 ax.add_patch(rect)
-
-            # legendinha Start/End
-            ax.text(5, 20, "Start", color=cmap(0), fontsize=10, weight="bold", bbox=dict(fc="white", alpha=0.6))
-            ax.text(100, 20, "End", color=cmap(n_vis - 1), fontsize=10, weight="bold", bbox=dict(fc="white", alpha=0.6))
+            ax.text(5, 20, "Start", color=cmap_path(0), fontsize=10, weight="bold",
+                    bbox=dict(fc="white", alpha=0.6))
+            ax.text(100, 20, "End", color=cmap_path(len(visited_order)-1), fontsize=10, weight="bold",
+                    bbox=dict(fc="white", alpha=0.6))
 
         ax.set_axis_off()
-        if save_path:
-            plt.savefig(save_path, dpi=dpi, bbox_inches="tight")
-            plt.close(fig)
-        else:
-            plt.show()
+        plt.savefig(save_path, dpi=dpi, bbox_inches="tight")
+        plt.close(fig)
+
+
+    def get_tile_rect(self, idx: int):
+        """Retorna (x, y, w, h) no nível de varredura (self.level_scan)."""
+        if self.rects is None:
+            raise RuntimeError("Tiles ainda não gerados (chame reset()).")
+        return self.rects[int(idx)]
+
+
+    def get_tile_image(self, idx: int, *, limit: tuple[int,int] | None = None):
+        """
+        Lê e retorna o tile (PIL.Image) no nível 0 (zoom), respeitando 'limit' (w,h).
+        """
+        if self.slide is None:
+            raise RuntimeError("Slide não aberto.")
+        x, y, w, h = self.get_tile_rect(idx)
+        down = float(self.slide.level_downsamples[self.level_scan])
+        x0, y0 = int(round(x * down)), int(round(y * down))
+        w0, h0 = int(round(w * down)), int(round(h * down))
+        if limit is not None:
+            w0 = min(int(limit[0]), max(1, w0))
+            h0 = min(int(limit[1]), max(1, h0))
+        img = self.slide.read_region((x0, y0), 0, (w0, h0)).convert("RGB")
+        return img
+
+
+    def save_visit(
+        self,
+        step_idx: int,
+        tile_idx: int,
+        out_dir: str,
+        *,
+        save_tile: bool = False,
+        save_path_overlay: bool = True,
+        tile_limit: tuple[int, int] | None = (1024, 1024),
+        max_keep_steps: int = 500,
+        overlay: str | None = "reward",  # None | "reward"
+        annotate: bool = False,  # escreve valor normalizado no tile se overlay="reward"
+        dpi: int = 150,
+    ):
+        """
+        Salva artefatos da visita corrente:
+        - tile em zoom (step_XXX_tile_YYYYY.png), se save_tile=True
+        - lâmina com caminho acumulado (path_XXX.png), se save_path_overlay=True
+
+        Mantém no máximo 'max_keep_steps' passos por out_dir (ring buffer).
+        Se 'overlay' == "reward", usa a renderização com recompensa normalizada.
+        """
+        os.makedirs(out_dir, exist_ok=True)
+
+        # ring buffer por diretório
+        if not hasattr(self, "_visit_rings"):
+            self._visit_rings = {}  # dict[str, deque[list[str]]]
+        ring = self._visit_rings.setdefault(out_dir, deque())
+
+        saved_paths = []
+
+        if save_tile:
+            tile_img = self.get_tile_image(tile_idx, limit=tile_limit)
+            tile_path = os.path.join(out_dir, f"step_{int(step_idx):03d}_tile_{int(tile_idx):05d}.png")
+            tile_img.save(tile_path)
+            saved_paths.append(tile_path)
+
+        if save_path_overlay:
+            overlay_path = os.path.join(out_dir, f"path_{int(step_idx):03d}.png")
+            self.render(save_path=overlay_path, dpi=dpi, overlay=overlay, annotate=annotate)
+            saved_paths.append(overlay_path)
+
+        ring.append(saved_paths)
+
+        # apaga steps antigos acima do limite
+        if max_keep_steps is not None:
+            while len(ring) > int(max_keep_steps):
+                old_files = ring.popleft()
+                for fp in old_files:
+                    try:
+                        if os.path.exists(fp):
+                            os.remove(fp)
+                    except Exception:
+                        pass
+
+        return saved_paths

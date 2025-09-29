@@ -39,7 +39,8 @@ if __name__ == "__main__":
         def _fn():
             env = WSIObservationEnv(
                 svs_files,
-                **CFG["env"]
+                **CFG["env"],
+                auto_save_dir = f"steps-{rank+1}"
             )
             env = GlobalPoolObs(env)
             # env = TimeLimit(env, max_episode_steps=20)
@@ -50,7 +51,7 @@ if __name__ == "__main__":
     n_envs = CFG["vec"]["n_envs"]
     
     if n_envs == 1:
-        env = make_env(seed=CFG["vec"]["seed"], rank=1)()
+        env = make_env(seed=CFG["vec"]["seed"], rank=0)()
     else:
         env = SubprocVecEnv([make_env(seed=CFG["vec"]["seed"], rank=i) for i in range(n_envs)])
         env = VecMonitor(env, filename=None)
@@ -64,7 +65,7 @@ if __name__ == "__main__":
     ep_r = 0.0
     while True:
         # pega a ação mais provável / média (argmax em discreto; média da Gaussiana em contínuo)
-        action, _ = model.predict(obs, deterministic=True)
+        action, _ = model.predict(obs, deterministic=False)
         obs, r, term, trunc, _ = env.step(action)
         ep_r += r
         if term or trunc:
@@ -72,7 +73,7 @@ if __name__ == "__main__":
     print("Recompensa do episódio (PPO):", ep_r)
 
     # Visualização da trajetória aprendida
-    env.render(save_path="ppo_observation_path.png")
+    env.render(save_path="ppo_observation_path.png", overlay="reward")
     print(f"Figura salva em: ppo_observation_path.png")
 
     os.chdir(str(current_directory))

@@ -8,10 +8,9 @@ data:
   svs_glob: "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/*.svs"
 
 env:
-  max_steps: 20
+  max_steps: 0.8
   reward_mode: "tissue"
   labels_csv: null
-  positive_labels: ["1", "true", "pos", "positive"]
   seed: 0
   fixed_grid: [32, 32]
 

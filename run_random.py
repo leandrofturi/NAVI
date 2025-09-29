@@ -1,3 +1,5 @@
+import os
+from pathlib import Path
 from wsi_env import WSIObservationEnv, list_svs
 
 
@@ -8,7 +10,10 @@ if not svs_files:
 # CSV de rótulos opcional: slide_path,label
 labels_csv = None # "/home/lfurlam/Documentos/TCGA-SKCM/LABEL_LIST-fake.csv"
 
-output_path = "random"
+output_path = Path("random")
+output_path.mkdir(parents=True, exist_ok=True)
+current_directory = Path.cwd()
+os.chdir(str(output_path))
 
 env = WSIObservationEnv(
     svs_files,
@@ -24,8 +29,7 @@ env = WSIObservationEnv(
     tissue_reward_scale=1.0,
     label_reward_positive=1.0,
     label_reward_negative=-1.0,
-    seed=42,
-    output_path=output_path
+    seed=42
 )
 
 for ep in range(2):
@@ -41,8 +45,10 @@ for ep in range(2):
     print(f"[Episódio {ep+1}] slide={info['slide_path']} label={info['label']} reward={total_r:.3f}")
 
     # Visualização do caminho (salva PNG por episódio)
-    out_png = f"{output_path}/obs_path_ep{ep+1}.png"
+    out_png = f"obs_path_ep{ep+1}.png"
     env.render(mode="path", save_path=out_png)
     print(f"Figura salva em: {out_png}")
+
+os.chdir(str(current_directory))
 
 env.close()
