@@ -5,7 +5,8 @@ exp:
 
 data:
   # Glob com os seus .svs
-  svs_glob: "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/*.svs"
+  # svs_glob: "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/*.svs"
+  svs_glob: "/home/lfurlam/Documentos/PAD/*.czi"
 
 env:
   max_steps: 0.8

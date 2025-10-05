@@ -18,17 +18,10 @@ os.chdir(str(output_path))
 env = WSIObservationEnv(
     svs_files,
     scan_level=None,  # escolhe um nível intermediário automaticamente
-    tile_size=512,
-    stride=None,  # None: stride = tile_size (sem overlap)
-    obs_downsample=64,
-    zoom_read_limit=(1024, 1024),
+    tile_size=256,
     max_steps=20,
     reward_mode="tissue",  # "tissue" | "final_label" | "mixed"
     labels_csv=labels_csv,  # habilite se tiver CSV de rótulos
-    positive_labels=("1", "true", "pos", "positive"),
-    tissue_reward_scale=1.0,
-    label_reward_positive=1.0,
-    label_reward_negative=-1.0,
     seed=42
 )
 
@@ -46,7 +39,7 @@ for ep in range(2):
 
     # Visualização do caminho (salva PNG por episódio)
     out_png = f"obs_path_ep{ep+1}.png"
-    env.render(mode="path", save_path=out_png)
+    env.render(save_path=out_png)
     print(f"Figura salva em: {out_png}")
 
 os.chdir(str(current_directory))

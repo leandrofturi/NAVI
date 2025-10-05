@@ -3,7 +3,7 @@ import yaml
 from pathlib import Path
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
-from gymnasium.wrappers import TimeLimit
+# from gymnasium.wrappers import TimeLimit
 from wsi_env import WSIObservationEnv, list_svs
 
 from pooling_wrappers.GlobalPoolObs import GlobalPoolObs

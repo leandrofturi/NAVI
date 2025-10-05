@@ -1,7 +1,9 @@
 import matplotlib as mpl
 mpl.use("Agg", force=True)
 
-import os, glob
+import os
+import glob
+import gc
 import math
 from typing import Iterable, Optional
 from collections import deque
@@ -10,7 +12,8 @@ import numpy as np
 from PIL import Image
 import gymnasium as gym
 from gymnasium import spaces
-import openslide
+from tiatoolbox.wsicore.wsireader import WSIReader
+from tiatoolbox.tools.tissuemask import MorphologicalMasker
 
 
 def list_svs(path_or_glob: str, recursive: bool = True) -> list[str]:
@@ -140,10 +143,16 @@ class WSIObservationEnv(gym.Env):
         labels_csv: str | None = None,  # caminho p/ CSV com slide_path,label
         positive_labels: Iterable[str] = ("1", "true", "pos", "positive"),
         tissue_reward_scale: float = 1.0,
+        tissue_mask_only: bool = True,
+        tissue_thresh: float = 0.20,
+        tissue_mask_method: str = "otsu",  # "otsu" ou "morphological"
+        tissue_mask_resolution: float = 1.25,
+        tissue_mask_units: str = "power",  # "power" ou "mpp"
+        tissue_mask_kwargs: Optional[dict] = None,
         label_reward_positive: float = 1.0,
         label_reward_negative: float = -1.0,
         seed: int | None = None,
-        auto_save_dir: str = "steps"  # alterar se vários workers
+        auto_save_dir: str = "steps",  # alterar se vários workers
     ):
         super().__init__()
         assert len(svs_paths) > 0, "Forneça ao menos um arquivo .svs"
@@ -194,7 +203,7 @@ class WSIObservationEnv(gym.Env):
                 self.max_steps = math.ceil(self._in_max_steps * self._n_actions)
 
         # Estado dinâmico
-        self.slide: Optional[openslide.OpenSlide] = None
+        self.slide: Optional[WSIReader] = None
         self.slide_idx = -1
         self.level_scan = None
         self.level_zoom = 0  # alto detalhe (nível 0)
@@ -203,6 +212,14 @@ class WSIObservationEnv(gym.Env):
         self.visited: Optional[np.ndarray] = None
         self.steps = 0
         self.current_label: Optional[str] = None
+
+        # Tissue mask
+        self.tissue_mask_only = bool(tissue_mask_only)
+        self.tissue_thresh = float(tissue_thresh)
+        self.tissue_mask_method = str(tissue_mask_method)
+        self.tissue_mask_resolution = float(tissue_mask_resolution)
+        self.tissue_mask_units = str(tissue_mask_units)
+        self.tissue_mask_kwargs = dict(tissue_mask_kwargs or {})
 
         # Para visualização do caminho
         self._visited_order: list[int] = []
@@ -228,27 +245,54 @@ class WSIObservationEnv(gym.Env):
         # Escolhe e abre slide
         self.slide_idx = self._pick_slide_idx()
         path = self.svs_paths[self.slide_idx]
-        self.slide = openslide.OpenSlide(path)
+        self.slide = WSIReader.open(path)
 
         # Seleção de níveis
-        n_levels = self.slide.level_count
+        n_levels = self.slide.info.level_count
         if self.user_scan_level is None:
             self.level_scan = min(2, n_levels - 1)
         else:
             self.level_scan = max(0, min(self.user_scan_level, n_levels - 1))
 
+        self._mask_reader = None
+        if self.tissue_mask_only:
+            self._mask_reader = self.slide.tissue_mask(
+                method=self.tissue_mask_method,
+                resolution=self.tissue_mask_resolution,
+                units=self.tissue_mask_units,
+                **self.tissue_mask_kwargs,
+            )
+
         # Grid de tiles no nível de varredura
-        w_scan, h_scan = self.slide.level_dimensions[self.level_scan]
+        w_scan, h_scan = self.slide.info.level_dimensions[self.level_scan]
         if self.fixed_grid is not None:
             nx, ny = self.fixed_grid
             rects = _tile_grid_fixed(w_scan, h_scan, nx, ny)
-            n_tiles = len(rects)
+        else:
+            rects = _tile_grid(w_scan, h_scan, self.tile_size, self.stride)
+            assert len(rects) > 0, "Nenhum tile gerado - ajuste tile_size/stride."  
+
+        if self.tissue_mask_only and self._mask_reader is not None:
+            down = float(self.slide.info.level_downsamples[self.level_scan])
+            kept = []
+            for (x, y, w, h) in rects:
+                # coords nível de varredura -> nível 0 (baseline)
+                x0 = int(round(x * down)); y0 = int(round(y * down))
+                w0 = max(1, int(round(w * down))); h0 = max(1, int(round(h * down)))
+                m = self._mask_reader.read_region((x0, y0), 0, (w0, h0))
+                m_arr = np.asarray(m)
+                if m_arr.ndim == 3:
+                    m_arr = m_arr[..., 0]
+                pos = (m_arr > 0).mean()
+                if pos >= self.tissue_thresh:
+                    kept.append((x, y, w, h))
+            rects = kept or rects
+            assert len(rects) > 0, "Filtro removeu todos os tiles — reduza tissue_thresh."
+
+        n_tiles = len(rects)
+        if self.fixed_grid is not None:
             assert n_tiles == self._n_actions  # espaço de ação já foi fixado no __init__
         else:
-            rects = _tile_grid(w_scan, h_scan, self.tile_size, self.stride)    
-            n_tiles = len(rects)
-            assert n_tiles > 0, "Nenhum tile gerado - ajuste tile_size/stride."
-
             # Como n_tiles varia neste modo, ajuste os spaces aqui
             self.observation_space = spaces.Box(
                 low=0.0, high=1.0, shape=(n_tiles, self.feat_dim), dtype=np.float32
@@ -256,17 +300,18 @@ class WSIObservationEnv(gym.Env):
             self.action_space = spaces.Discrete(n_tiles)
 
             if self._in_max_steps <= 1:
-                self.max_steps = math.ceil(self._in_max_steps * n_tiles)
+                self.max_steps = math.ceil(self._in_max_steps * n_tiles)    
 
         self.rects = rects
 
         # Extrai features iniciais (RGB médio) do nível 0 com downsample
         feats = np.zeros((n_tiles, self.feat_dim), dtype=np.float32)
-        down = float(self.slide.level_downsamples[self.level_scan])
+        down = float(self.slide.info.level_downsamples[self.level_scan])
         for i, (x, y, w, h) in enumerate(self.rects):
             x0 = int(round(x * down)); y0 = int(round(y * down))
             w0 = max(1, int(round(w * down))); h0 = max(1, int(round(h * down)))
-            region = self.slide.read_region((x0, y0), 0, (w0, h0)).convert("RGB")
+            region = self.slide.read_region((x0, y0), 0, (w0, h0))
+            region = Image.fromarray(region, mode="RGB")
             small = region.resize((self.obs_downsample, self.obs_downsample), Image.BILINEAR)
             mr, mg, mb = _mean_rgb(_pil_to_np_rgb(small))
             mr, mg, mb = mr/255.0, mg/255.0, mb/255.0
@@ -295,7 +340,6 @@ class WSIObservationEnv(gym.Env):
         if seed is not None:
             self.np_rng = np.random.default_rng(seed)
         if self.slide is not None:
-            self.slide.close()
             self.slide = None
         self._open_random_slide()
         info = {"slide_path": self.svs_paths[self.slide_idx], "label": self.current_label}
@@ -321,12 +365,13 @@ class WSIObservationEnv(gym.Env):
                 reward += -0.1
             else:
                 (x, y, w, h) = self.rects[action]
-                down = float(self.slide.level_downsamples[self.level_scan])
+                down = float(self.slide.info.level_downsamples[self.level_scan])
                 x0, y0 = int(round(x * down)), int(round(y * down))
                 w0, h0 = int(round(w * down)), int(round(h * down))
                 rw = min(self.zoom_read_limit[0], max(1, w0))
                 rh = min(self.zoom_read_limit[1], max(1, h0))
-                region0 = self.slide.read_region((x0, y0), 0, (rw, rh)).convert("RGB")
+                region0 = self.slide.read_region((x0, y0), 0, (rw, rh))
+                region0 = Image.fromarray(region0, mode="RGB")
                 arr0 = _pil_to_np_rgb(region0)
                 frac = _tissue_fraction(arr0)
                 step_reward = self.tissue_reward_scale * frac
@@ -374,9 +419,8 @@ class WSIObservationEnv(gym.Env):
 
     def close(self):
         if self.slide is not None:
-            self.slide.close()
             self.slide = None
-
+        gc.collect()
 
     def render(self, save_path: str = "images",
             fig_size=(8, 8), dpi: int = 150,
@@ -395,15 +439,20 @@ class WSIObservationEnv(gym.Env):
 
         # thumbnail (cache)
         if self._last_thumb is None:
-            level0_w, level0_h = self.slide.level_dimensions[0]
+            level0_w, level0_h = self.slide.info.level_dimensions[0]
             max_side = 1024
             scale = max_side / max(level0_w, level0_h)
             size = (max(1, int(level0_w * scale)), max(1, int(level0_h * scale)))
-            self._last_thumb = self.slide.get_thumbnail(size).convert("RGB")
+            
+            thumb_np = self.slide.slide_thumbnail()
+            thumb = Image.fromarray(thumb_np, mode="RGB")
+            thumb = thumb.resize(size, Image.BILINEAR)
+            self._last_thumb = thumb
+
         thumb = self._last_thumb
 
-        down = float(self.slide.level_downsamples[self.level_scan])
-        level0_w, level0_h = self.slide.level_dimensions[0]
+        down = float(self.slide.info.level_downsamples[self.level_scan])
+        level0_w, level0_h = self.slide.info.level_dimensions[0]
         sx = thumb.size[0] / level0_w
         sy = thumb.size[1] / level0_h
 
@@ -478,13 +527,14 @@ class WSIObservationEnv(gym.Env):
         if self.slide is None:
             raise RuntimeError("Slide não aberto.")
         x, y, w, h = self.get_tile_rect(idx)
-        down = float(self.slide.level_downsamples[self.level_scan])
+        down = float(self.slide.info.level_downsamples[self.level_scan])
         x0, y0 = int(round(x * down)), int(round(y * down))
         w0, h0 = int(round(w * down)), int(round(h * down))
         if limit is not None:
             w0 = min(int(limit[0]), max(1, w0))
             h0 = min(int(limit[1]), max(1, h0))
-        img = self.slide.read_region((x0, y0), 0, (w0, h0)).convert("RGB")
+        img = self.slide.read_region((x0, y0), 0, (w0, h0))
+        img = Image.fromarray(img, mode="RGB")
         return img
 
 

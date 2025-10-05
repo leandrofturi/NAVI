@@ -114,3 +114,5 @@ r_total  = r_step + r_uncert + (done ? r_final : 0)
 
 # Treino
 Optim: PPO/A2C com Replay Prioritizado + Curriculum + (opcional) Behavior Cloning inicial
+
+- https://tia-toolbox.readthedocs.io/en/latest/usage_examples.html
