@@ -281,8 +281,8 @@ class WSIObservationEnv(gym.Env):
                 w0 = max(1, int(round(w * down))); h0 = max(1, int(round(h * down)))
                 m = self._mask_reader.read_region((x0, y0), 0, (w0, h0))
                 m_arr = np.asarray(m)
-                if m_arr.ndim == 3:
-                    m_arr = m_arr[..., 0]
+                # if m_arr.ndim == 3:
+                #     m_arr = m_arr[..., 0]
                 pos = (m_arr > 0).mean()
                 if pos >= self.tissue_thresh:
                     kept.append((x, y, w, h))
