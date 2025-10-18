@@ -4,15 +4,14 @@ from pathlib import Path
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
 # from gymnasium.wrappers import TimeLimit
-from wsi_env import WSIObservationEnv, list_svs
-
-from pooling_wrappers.GlobalPoolObs import GlobalPoolObs
-from utils import ppo_folder_name
+from navi_wsi.utils import list_wsis, ppo_folder_name
+from navi_wsi.envs import WSIObservationEnv
+from navi_wsi.rl.pooling import GlobalPoolObs
 
 
 if __name__ == "__main__":
 
-    config_file = Path("config.yaml")
+    config_file = Path("configs/default.yaml")
     if len(sys.argv) > 1:
         config_file = sys.argv[1]
 
@@ -22,9 +21,9 @@ if __name__ == "__main__":
     with open(config_file, "r", encoding="utf-8") as f:
         CFG = yaml.safe_load(f)
 
-    svs_files = list_svs(CFG["data"]["svs_glob"])
-    if not svs_files:
-        raise SystemExit("Nenhum .svs encontrado. Ajuste o caminho em svs_glob.")
+    wsi_files = list_wsis(CFG["data"]["wsi_glob"])
+    if not wsi_files:
+        raise SystemExit("Nenhum arquivo encontrado. Ajuste o caminho em wsi_glob.")
 
     output_path = Path(ppo_folder_name(
         CFG["exp"]["name"],
@@ -38,7 +37,7 @@ if __name__ == "__main__":
     def make_env(seed: int, rank: int):
         def _fn():
             env = WSIObservationEnv(
-                svs_files,
+                wsi_files,
                 **CFG["env"],
                 auto_save_dir = f"steps-{rank+1}"
             )

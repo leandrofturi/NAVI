@@ -1,7 +1,6 @@
 # 🧬 NAVI - Navigation for Attention-based Visual Insights
 
-Este projeto implementa um ambiente para interação com **Whole-Slide Images (.svs)** usando
-[OpenSlide](https://openslide.org/).\
+Este projeto implementa um ambiente para interação com **Whole-Slide Images**.\
 A ideia é simular um agente que navega sobre um WSI, escolhendo **tiles
 (regiões)** para analisar em profundidade, inspirado em trabalhos como
 [**RLogist**](https://doi.org/10.48550/arXiv.2212.01737).
@@ -14,8 +13,11 @@ A ideia é simular um agente que navega sobre um WSI, escolhendo **tiles
     -   `reset()` retorna `(obs, info)`
     -   `step()` retorna `(obs, reward, terminated, truncated, info)`.
 
--   **Leitura de WSIs (`.svs`) via
-    [openslide-python](https://pypi.org/project/openslide-python/)**.
+-   **Leitura de WSI via
+    [TIA Toolbox](https://tia-toolbox.readthedocs.io/en/latest/)**.
+
+-   **Leitura de Zeiss CZI via
+    [aicspylibczi](https://github.com/AllenCellModeling/aicspylibczi)**.
 
 -   **Observação**: matriz `(N_tiles, 6)` onde cada tile tem:
 
@@ -45,13 +47,7 @@ A ideia é simular um agente que navega sobre um WSI, escolhendo **tiles
 ### Dependências Python 3.12.3
 
 ``` bash
-pip install gymnasium==1.2.1 \
-    numpy==2.2.6 \
-    pillow==11.3.0 \
-    openslide-python==1.4.2 \
-    openslide-bin==4.0.0.8 \
-    matplotlib==3.10.6 \
-    PyYAML==6.0.3
+pip install -r requirements.txt
 ```
 
 ### Sistema Operacional
@@ -70,19 +66,11 @@ pip install stable-baselines3[extra]==2.7.0
 
 ------------------------------------------------------------------------
 
-## 📂 Estrutura dos arquivos
-
-    ├── wsi_env.py        # Definição do ambiente WSIObservationEnv
-    ├── run_random.py     # Teste simples com política aleatória
-    └── train_ppo.py      # Treino PPO minimalista
-
-------------------------------------------------------------------------
-
 ## 🚀 Uso
 
-### 1. Ajuste o caminho dos `.svs`
+### 1. Ajuste o caminho das imagens
 
-Preencha o arquivo de configuração `config.yaml`
+Preencha o arquivo de configuração `configs/default.yaml`
 
 
 ### 2. Estruturas dos rótulos
@@ -99,10 +87,16 @@ slide_path,label
 -   `slide_path`: nome do arquivo\
 -   `label`: rótulo inteiro (0 = negativo, 1 = positivo)
 
+
 ### 3. Rodar episódios
 
 ``` bash
-python run_random.py
+pip install -e .
+python scripts/run_random.py
+```
+
+``` bash
+PYTHONPATH=src python scripts/run_random.py
 ```
 
 Exemplo de saída:
@@ -110,10 +104,11 @@ Exemplo de saída:
     [Episódio 1] slide=slide_001.svs | steps=20 | reward=5.217
     [Episódio 2] slide=slide_002.svs | steps=20 | reward=4.932
 
+
 ### 4. Treinar com PPO (opcional)
 
 ``` bash
-python train_ppo.py
+python scripts/train_ppo.py
 ```
 
 Exemplo de saída:
@@ -127,12 +122,3 @@ Exemplo de saída:
 ```
 tensorboard --logdir tb_logs
 ```
-
-------------------------------------------------------------------------
-
-## 🛠️ Extensões futuras
-
--   **VectorEnv**: paralelização em múltiplos WSIs para acelerar o
-    treinamento.
--   **Features avançadas**: substituir `mean_RGB` por embeddings
-    extraídos de um CNN pré-treinado.

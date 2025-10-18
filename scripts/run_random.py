@@ -1,22 +1,23 @@
 import os
 from pathlib import Path
-from wsi_env import WSIObservationEnv, list_svs
+from navi_wsi.utils import list_wsis
+from navi_wsi.envs import WSIObservationEnv
 
 
-svs_files = list_svs("/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/*.svs")
-if not svs_files:
-    raise SystemExit("Nenhum .svs encontrado. Ajuste o caminho em svs_files.")
+wsi_files = list_wsis("/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/*.svs")
+if not wsi_files:
+    raise SystemExit("Nenhum arquivo encontrado. Ajuste o caminho em wsi_files.")
 
 # CSV de rótulos opcional: slide_path,label
 labels_csv = None # "/home/lfurlam/Documentos/TCGA-SKCM/LABEL_LIST-fake.csv"
 
-output_path = Path("random")
+output_path = Path("runs/random")
 output_path.mkdir(parents=True, exist_ok=True)
 current_directory = Path.cwd()
 os.chdir(str(output_path))
 
 env = WSIObservationEnv(
-    svs_files,
+    wsi_files,
     scan_level=None,  # escolhe um nível intermediário automaticamente
     tile_size=256,
     max_steps=20,
