@@ -5,7 +5,7 @@ exp:
 
 data:
   # Glob com os seus .svs
-  wsi_glob: "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/*.svs"
+  wsi_glob: "/home/lfurlam/Documentos/NDB-UFES An oral cancer and leukoplakia dataset composed of histopathological images and patient data/images/*.png"
   # wsi_glob: "/home/lfurlam/Documentos/PAD/*.czi"
 
 env:

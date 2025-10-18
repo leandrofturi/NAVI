@@ -110,11 +110,18 @@ class TIAToolboxReader(SlideReader):
 
     def tissue_mask(self, **masker_kwargs: dict) -> any:
         self.tissue_thresh = masker_kwargs.get("tissue_thresh", 0.2), 
-        self._mask_reader = self._slide.tissue_mask(
-            masker_kwargs.get("method", "otsu"), 
-            masker_kwargs.get("resolution", 1.25), 
-            masker_kwargs.get("units", "power")
-        )
+        try:
+            self._mask_reader = self._slide.tissue_mask(
+                masker_kwargs.get("method", "otsu"), 
+                masker_kwargs.get("resolution", 1.25), 
+                masker_kwargs.get("units", "power")
+            )
+        except ValueError:
+            self._mask_reader = self._slide.tissue_mask(
+                masker_kwargs.get("method", "otsu"), 
+                masker_kwargs.get("resolution", 0), 
+                masker_kwargs.get("units", "level")
+            )
         return self._mask_reader
 
 
@@ -123,4 +130,7 @@ class TIAToolboxReader(SlideReader):
         resolution: float = 1.25,
         units: str = "power",
     ) -> np.ndarray:
-        return self._slide.slide_thumbnail(resolution, units)
+        try:
+            return self._slide.slide_thumbnail(resolution, units)
+        except ValueError:
+            return self._slide.slide_thumbnail(units="level", resolution=0)

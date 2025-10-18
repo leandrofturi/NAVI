@@ -9,6 +9,7 @@ matplotlib.use("TkAgg")
 
 
 slide_path = sys.argv[1]  # "CMB-MEL/MSB-00045-01-02.svs"
+slide_path = "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/MSB-00045-01-02.svs"
 
 slide = WSIReader.open(slide_path)
 

@@ -13,7 +13,7 @@ if __name__ == "__main__":
 
     config_file = Path("configs/default.yaml")
     if len(sys.argv) > 1:
-        config_file = sys.argv[1]
+        config_file = Path(sys.argv[1])
 
     if not config_file.is_file():
         raise FileNotFoundError(f"Arquivo {config_file} não encontrado.")

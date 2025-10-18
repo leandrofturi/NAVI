@@ -9,7 +9,7 @@ data:
   # wsi_glob: "/home/lfurlam/Documentos/PAD/*.czi"
 
 env:
-  max_steps: 30
+  max_steps: 0.8
   reward_mode: "tissue"
   labels_csv: null
   seed: 0
@@ -25,7 +25,7 @@ ppo:
   tensorboard_log: "tb_logs"
 
 learn:
-  total_timesteps: 50
+  total_timesteps: 500
   progress_bar: true
   tb_log_name: "ppo_wsi_run"
   log_interval: 1

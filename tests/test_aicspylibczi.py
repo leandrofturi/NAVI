@@ -8,6 +8,7 @@ matplotlib.use("TkAgg")
 
 
 path = sys.argv[1]  # "PAD/E264810.czi"
+path = "/home/lfurlam/Documentos/PAD/E264810.czi"
 
 czi = CziFile(path)
 
@@ -73,6 +74,14 @@ for idx, (key, box) in enumerate(bboxes.items()):
 
 tile = czi.read_mosaic(**tiles[100])  # sem S/M!
 tile = np.squeeze(tile)
+tile.shape
+tile = tile.astype(np.float32)
+if tile.max() > 0:
+    tile /= tile.max()
+
+plt.imshow(tile)
+plt.axis("off")
+plt.show()
 
 
 img, shp = czi.read_image(A=2, X=1024, Y=1024, C=0, S=0, M=200)
