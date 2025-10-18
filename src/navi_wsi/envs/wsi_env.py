@@ -186,7 +186,10 @@ class WSIObservationEnv(gym.Env):
 
         # Extrai features iniciais (RGB médio) do nível 0 com downsample
         feats = np.zeros((n_tiles, self.feat_dim), dtype=np.float32)
-        for i, (x, y, w, h) in enumerate(self.rects):
+        for i, _rect in enumerate(self.rects):
+            if not _rect:
+                continue
+            (x, y, w, h) = _rect
             region = self.slide.read_region((x, y, w, h), 0)
             small = np.resize(region, (self.obs_downsample, self.obs_downsample, 3))
             mr, mg, mb, xn, yn = tile_rgb_reward(small, (x, y, w, h), (w_scan, h_scan))
@@ -236,7 +239,12 @@ class WSIObservationEnv(gym.Env):
                 # penaliza re-visita
                 reward += -0.1
             else:
-                (x, y, w, h) = self.rects[action]
+                _rect = self.rects[action]
+                if not _rect:
+                    # se tissue_mask e fixed_grid, não visite fora da mascara
+                    return self.features.copy(), 0.0, False, False, {}
+
+                (x, y, w, h) = _rect
                 rw = min(self.zoom_read_limit[0], max(1, w))
                 rh = min(self.zoom_read_limit[1], max(1, h))
                 region0 = self.slide.read_region((x, y, rw, rh), 0)
@@ -335,7 +343,10 @@ class WSIObservationEnv(gym.Env):
                 norm = np.zeros_like(vals, dtype=np.float32)
                 norm[mask] = (vals[mask] - vmin) / denom
                 cmap = cm.get_cmap("magma")
-                for i, (x, y, w, h) in enumerate(self.rects):
+                for i, _rect in enumerate(self.rects):
+                    if not _rect:
+                        continue
+                    (x, y, w, h) = _rect
                     x0 = x * sx; y0 = y * sy
                     w0 = w * sx; h0 = h * sy
                     if mask[i]:
@@ -362,7 +373,10 @@ class WSIObservationEnv(gym.Env):
         if len(visited_order) > 0:
             cmap_path = cm.get_cmap("viridis", len(visited_order))
             for step, idx in enumerate(visited_order):
-                x, y, w, h = self.rects[idx]
+                _rect = self.rects[idx]
+                if not _rect:
+                    continue
+                (x, y, w, h) = _rect
                 x0 = x * sx; y0 = y * sy
                 w0 = w * sx; h0 = h * sy
                 rect = patches.Rectangle((x0, y0), w0, h0,
@@ -418,7 +432,10 @@ class WSIObservationEnv(gym.Env):
         saved_paths = []
 
         if save_tile:
-            tile_img = self.slide.read_region(self.rects[tile_idx], self.scan_level, limit=tile_limit)
+            _rect = self.rects[tile_idx]
+            if not _rect:
+                return []
+            tile_img = self.slide.read_region(_rect, self.scan_level, limit=tile_limit)
             tile_img = Image.fromarray(tile_img, mode="RGB")
             tile_path = os.path.join(out_dir, f"step_{int(step_idx):03d}_tile_{int(tile_idx):05d}.png")
             tile_img.save(tile_path)

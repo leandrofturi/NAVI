@@ -36,6 +36,21 @@ class TIAToolboxReader(SlideReader):
         return (x0, y0, w0, h0)
 
 
+    def _apply_mask_reader(
+            self, rects: list[tuple[int,int,int,int]], fixed_grid: bool = False
+        ):
+        kept = []
+        for (x, y, w, h) in rects:
+            # coords nível de varredura -> nível 0 (baseline)
+            w0 = max(1, w); h0 = max(1, h)
+            m_arr = self._mask_reader.read_region((x, y), 0, (w0, h0))
+            pos = (m_arr > 0).mean()
+            if pos >= self.tissue_thresh:
+                kept.append((x, y, w, h))
+            elif fixed_grid:
+                kept.append(None)
+        return kept or rects
+
 
     def get_tile_grid_fixed(
             self, nx: int, ny: int, level: int,
@@ -54,6 +69,10 @@ class TIAToolboxReader(SlideReader):
                 y0, y1 = ys[j], ys[j+1]
                 w, h = max(1, x1 - x0), max(1, y1 - y0)
                 rects.append(self._norm_tile_grid((x0, y0, w, h), down, limit))
+
+        if self._mask_reader:
+            rects = self._apply_mask_reader(rects, fixed_grid=True)
+
         return rects
     
 
@@ -74,18 +93,9 @@ class TIAToolboxReader(SlideReader):
                 w = tile_size if x + tile_size <= level_w else max(1, level_w - x)
                 h = tile_size if y + tile_size <= level_h else max(1, level_h - y)
                 rects.append(self._norm_tile_grid((x, y, w, h), down, limit))
-        
+
         if self._mask_reader:
-            down = float(self.level_downsamples[level])
-            kept = []
-            for (x, y, w, h) in rects:
-                # coords nível de varredura -> nível 0 (baseline)
-                w0 = max(1, w); h0 = max(1, h)
-                m_arr = self._mask_reader.read_region((x, y), 0, (w0, h0))
-                pos = (m_arr > 0).mean()
-                if pos >= self.tissue_thresh:
-                    kept.append((x, y, w, h))
-            rects = kept or rects
+            rects = self._apply_mask_reader(rects)
 
         return rects
 
