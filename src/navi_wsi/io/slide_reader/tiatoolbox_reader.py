@@ -109,7 +109,7 @@ class TIAToolboxReader(SlideReader):
 
 
     def tissue_mask(self, **masker_kwargs: dict) -> any:
-        self.tissue_thresh = masker_kwargs.get("tissue_thresh", 0.2), 
+        self.tissue_thresh = masker_kwargs.get("tissue_thresh", 0.2)
         try:
             self._mask_reader = self._slide.tissue_mask(
                 masker_kwargs.get("method", "otsu"), 
