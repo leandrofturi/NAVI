@@ -49,7 +49,7 @@ class CziReader(SlideReader):
 
 
     def slide_thumbnail(self, max_side: int = 1024) -> np.ndarray:
-        ti = self._czi.get_all_mosaic_tile_bounding_boxes()
+        ti = self._czi.get_mosaic_bounding_box()
         scale = max_side / max(ti.w, ti.h)
 
         img = self._czi.read_mosaic(region=None, scale_factor=scale, C=self._C)

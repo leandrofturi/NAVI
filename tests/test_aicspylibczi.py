@@ -101,7 +101,7 @@ plt.show()
 ################################################################################
 
 max_side = 1024
-ti = czi.get_all_mosaic_tile_bounding_boxes()
+ti = czi.get_mosaic_bounding_box()
 scale = max_side / max(ti.w, ti.h)
 
 img = czi.read_mosaic(region=None, scale_factor=scale, C=0)
@@ -120,6 +120,79 @@ scale = max_side / max(ti.w, ti.h)
 img = czi.read_mosaic((ti.x, ti.y, ti.w, ti.h), scale_factor=scale, C=0)
 img = np.squeeze(img)
 img = Image.fromarray(img, mode="RGB")
+
+plt.imshow(img)
+plt.axis("off")
+plt.show()
+
+
+################################################################################
+# Anotações
+################################################################################
+
+import json
+from PIL import Image, ImageDraw, ImageFont
+
+path = "/home/lfurlam/Documentos/PAD/E267212 L1.czi"
+ann_path = "/home/lfurlam/Documentos/PAD/E267212 L1.czi - ScanRegion0.geojson"
+czi = CziFile(path)
+
+dimensions = czi.get_dims_shape()
+print(dimensions)
+
+max_side = 1920
+ti = czi.get_mosaic_bounding_box()
+scale = max_side / max(ti.w, ti.h)
+
+img = czi.read_mosaic(region=None, scale_factor=scale, C=0)
+img = np.squeeze(img)
+img = Image.fromarray(img, mode="RGB")
+
+w_img, h_img = img.size
+sx = w_img / ti.w
+sy = h_img / ti.h
+
+def S(pt):
+    x, y = pt
+    return (x * sx, y * sy)
+
+draw = ImageDraw.Draw(img)
+font = ImageFont.load_default(size=16)
+
+with open(ann_path, "r") as f:
+    gj = json.load(f)
+
+def draw_geom_scaled(geom, label=None, color=(255,0,0), width=2):
+    t = geom["type"]
+    label_pos = None
+
+    if t == "Point":
+        x, y = S(geom["coordinates"])
+        r = 3
+        draw.ellipse([x-r, y-r, x+r, y+r], outline=color, width=width)
+        label_pos = (x, y)
+
+    elif t == "LineString":
+        pts = [S(p) for p in geom["coordinates"]]
+        draw.line(pts, fill=color, width=width)
+        label_pos = pts[len(pts)//2]
+
+    elif t == "Polygon":
+        for ring in geom["coordinates"]:
+            pts = [S(p) for p in ring]
+            draw.line(pts + [pts[0]], fill=color, width=width)
+        label_pos = pts[len(pts)//2]
+
+    if label and label_pos:
+        draw.text((label_pos[0]+4, label_pos[1]+4), str(label),
+                  fill=color, font=font)
+
+
+for feat in gj.get("features", []):
+    props = feat.get("properties", {})
+    label = props.get("label") or props.get("class") or props.get("type") or props.get("objectType")
+    draw_geom_scaled(feat["geometry"], label)
+
 
 plt.imshow(img)
 plt.axis("off")
