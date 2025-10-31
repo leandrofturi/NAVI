@@ -1,6 +1,7 @@
 import sys
 import numpy as np
 from aicspylibczi import CziFile
+from PIL import Image
 import matplotlib.pyplot as plt
 
 import matplotlib
@@ -75,21 +76,20 @@ for idx, (key, box) in enumerate(bboxes.items()):
 tile = czi.read_mosaic(**tiles[100])  # sem S/M!
 tile = np.squeeze(tile)
 tile.shape
-tile = tile.astype(np.float32)
-if tile.max() > 0:
-    tile /= tile.max()
+img = Image.fromarray(tile, mode="RGB")
+img.size
 
-plt.imshow(tile)
+plt.imshow(img)
 plt.axis("off")
 plt.show()
+
 
 
 img, shp = czi.read_image(A=2, X=1024, Y=1024, C=0, S=0, M=200)
 img.shape
 img = np.squeeze(img)
-img = img.astype(np.float32)
-if img.max() > 0:
-    img /= img.max()
+img = Image.fromarray(img, mode="RGB")
+img.size
 
 plt.imshow(img)
 plt.axis("off")
@@ -100,24 +100,26 @@ plt.show()
 # Lâmina inteira
 ################################################################################
 
-img = czi.read_mosaic(region=None, scale_factor=0.01, C=0)
+max_side = 1024
+ti = czi.get_all_mosaic_tile_bounding_boxes()
+scale = max_side / max(ti.w, ti.h)
+
+img = czi.read_mosaic(region=None, scale_factor=scale, C=0)
 img = np.squeeze(img)
-img = img.astype(np.float32)
-if img.max() > 0:
-    img /= img.max()
+img = Image.fromarray(img, mode="RGB")
 
 plt.imshow(img)
 plt.axis("off")
 plt.show()
 
 
-
+max_side = 1024
 ti = czi.get_mosaic_scene_bounding_box(1)
-img = czi.read_mosaic((ti.x, ti.y, ti.w, ti.h), scale_factor=0.01, C=0)
+scale = max_side / max(ti.w, ti.h)
+
+img = czi.read_mosaic((ti.x, ti.y, ti.w, ti.h), scale_factor=scale, C=0)
 img = np.squeeze(img)
-img = img.astype(np.float32)
-if img.max() > 0:
-    img /= img.max()
+img = Image.fromarray(img, mode="RGB")
 
 plt.imshow(img)
 plt.axis("off")

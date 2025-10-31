@@ -3,6 +3,7 @@ import numpy as np
 from tiatoolbox.wsicore.wsireader import WSIReader
 import matplotlib.pyplot as plt
 from PIL import Image
+from skimage.transform import resize
 
 import matplotlib
 matplotlib.use("TkAgg")
@@ -52,12 +53,14 @@ plt.show()
 level0_w, level0_h = slide.info.level_dimensions[0]
 max_side = 1024
 scale = max_side / max(level0_w, level0_h)
-size = (max(1, int(level0_w * scale)), max(1, int(level0_h * scale)))
+size = (max(1, int(level0_h * scale)), max(1, int(level0_w * scale)), 3)
 
 thumb_np = slide.slide_thumbnail(units="level", resolution=0)
 thumb_np.shape
+thumb_np = resize(thumb_np, size, anti_aliasing=True)
+thumb_np = (thumb_np * 255).astype('uint8')
+
 thumb = Image.fromarray(thumb_np, mode="RGB")
-thumb = thumb.resize(size, Image.BILINEAR)
 thumb.size
 
 plt.imshow(thumb)

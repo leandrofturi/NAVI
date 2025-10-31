@@ -3,6 +3,7 @@ from pathlib import Path
 import math
 import numpy as np
 from tiatoolbox.wsicore.wsireader import WSIReader
+from skimage.transform import resize
 from .SlideReader import SlideReader
 
 
@@ -37,13 +38,13 @@ class TIAToolboxReader(SlideReader):
 
 
     def _apply_mask_reader(
-            self, rects: list[tuple[int,int,int,int]], fixed_grid: bool = False
+            self, rects: list[tuple[int,int,int,int]], level_mask: int, fixed_grid: bool = False
         ):
         kept = []
         for (x, y, w, h) in rects:
-            # coords nível de varredura -> nível 0 (baseline)
+            # coords nível de varredura -> nível level (baseline)
             w0 = max(1, w); h0 = max(1, h)
-            m_arr = self._mask_reader.read_region((x, y), 0, (w0, h0))
+            m_arr = self._mask_reader.read_region((x, y), level_mask, (w0, h0))
             pos = (m_arr > 0).mean()
             if pos >= self.tissue_thresh:
                 kept.append((x, y, w, h))
@@ -71,7 +72,7 @@ class TIAToolboxReader(SlideReader):
                 rects.append(self._norm_tile_grid((x0, y0, w, h), down, limit))
 
         if self._mask_reader:
-            rects = self._apply_mask_reader(rects, fixed_grid=True)
+            rects = self._apply_mask_reader(rects, level, fixed_grid=True)
 
         return rects
     
@@ -95,7 +96,7 @@ class TIAToolboxReader(SlideReader):
                 rects.append(self._norm_tile_grid((x, y, w, h), down, limit))
 
         if self._mask_reader:
-            rects = self._apply_mask_reader(rects)
+            rects = self._apply_mask_reader(rects, level)
 
         return rects
 
@@ -109,7 +110,7 @@ class TIAToolboxReader(SlideReader):
 
 
     def tissue_mask(self, **masker_kwargs: dict) -> any:
-        self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.2))
+        self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.6))
         try:
             self._mask_reader = self._slide.tissue_mask(
                 masker_kwargs.get("method", "otsu"), 
@@ -125,12 +126,23 @@ class TIAToolboxReader(SlideReader):
         return self._mask_reader
 
 
-    def slide_thumbnail(
-        self,
-        resolution: float = 1.25,
-        units: str = "power",
-    ) -> np.ndarray:
+    def slide_thumbnail(self, max_side: int = 1024) -> np.ndarray:
+        level0_w, level0_h = self._slide.info.level_dimensions[0]
+
         try:
-            return self._slide.slide_thumbnail(resolution, units)
+            level0_mpp = self._slide.info.mpp[0]
+            res = level0_mpp * (level0_w / max_side)
+            thumb_np = self._slide.slide_thumbnail(resolution=res, units="mpp")
+
+            return thumb_np
+
         except ValueError:
-            return self._slide.slide_thumbnail(units="level", resolution=0)
+            scale = max_side / max(level0_w, level0_h)
+            size = (max(1, int(level0_h * scale)), max(1, int(level0_w * scale)), 3)
+
+            thumb_np = self._slide.slide_thumbnail(units="level", resolution=0)
+            thumb_np.shape
+            thumb_np = resize(thumb_np, size, anti_aliasing=True)
+            thumb_np = (thumb_np * 255).astype('uint8')
+
+            return thumb_np

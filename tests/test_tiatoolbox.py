@@ -50,14 +50,13 @@ plt.show()
 ################################################################################
 
 level0_w, level0_h = slide.info.level_dimensions[0]
+level0_mpp = slide.info.mpp[0]
 max_side = 1024
-scale = max_side / max(level0_w, level0_h)
-size = (max(1, int(level0_w * scale)), max(1, int(level0_h * scale)))
+res = level0_mpp * (level0_w / max_side)
 
-thumb_np = slide.slide_thumbnail()
+thumb_np = slide.slide_thumbnail(resolution=res, units="mpp")
 thumb_np.shape
 thumb = Image.fromarray(thumb_np, mode="RGB")
-thumb = thumb.resize(size, Image.BILINEAR)
 thumb.size
 
 plt.imshow(thumb)
