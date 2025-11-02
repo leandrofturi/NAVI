@@ -33,7 +33,7 @@ def main():
         max_steps=5,
         reward_mode="tissue",
         labels_csv=labels_csv,
-        tissue_mask_only=True
+        tissue_mask_only=False
     )
 
     for ep in range(n_runs):

@@ -20,7 +20,8 @@ class TIAToolboxReader(SlideReader):
         self.info.update({
             "level_count": self._slide.info.level_count,
             "level_dimensions": self._slide.info.level_dimensions,
-            "level_downsamples": self._slide.info.level_downsamples
+            "level_downsamples": self._slide.info.level_downsamples,
+            "level_bounds": [(0, 0)] * self._slide.info.level_count
         })
 
     def _norm_tile_grid(

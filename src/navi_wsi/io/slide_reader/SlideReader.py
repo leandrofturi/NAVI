@@ -61,5 +61,9 @@ class SlideReader(ABC):
         return self.info.get("level_dimensions", [])
 
     @property
+    def level_bounds(self):
+        return self.info.get("level_bounds", [])
+
+    @property
     def level_downsamples(self):
         return self.info.get("level_downsamples", [])

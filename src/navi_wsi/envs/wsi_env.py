@@ -380,6 +380,7 @@ class WSIObservationEnv(gym.Env):
         thumb = self._last_thumb
 
         level0_w, level0_h = self.slide.level_dimensions[0]
+        level0_x, level0_y = self.slide.level_bounds[0]
         sx = thumb.size[0] / level0_w
         sy = thumb.size[1] / level0_h
         # if self._mask_reader is not None:
@@ -406,8 +407,8 @@ class WSIObservationEnv(gym.Env):
                     if _rect is None:
                         continue
                     (x, y, w, h) = _rect
-                    x0 = x * sx
-                    y0 = y * sy
+                    x0 = (x - level0_x) * sx
+                    y0 = (y - level0_y) * sy
                     w0 = w * sx
                     h0 = h * sy
                     if mask[i]:
@@ -445,8 +446,8 @@ class WSIObservationEnv(gym.Env):
                 if _rect is None:
                     continue
                 (x, y, w, h) = _rect
-                x0 = x * sx
-                y0 = y * sy
+                x0 = (x - level0_x) * sx
+                y0 = (y - level0_y) * sy
                 w0 = w * sx
                 h0 = h * sy
                 rect = patches.Rectangle(

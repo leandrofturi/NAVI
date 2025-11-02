@@ -16,6 +16,9 @@ class CziReader(SlideReader):
         super().__init__(path)
         self._C = kwargs.get("C", 0)
         self._S = kwargs.get("S", 0)
+        self._virtual_level_target_min = int(
+            kwargs.get("virtual_level_target_min", 1024)
+        )
         self._mask_reader = None
 
     def load(self):
@@ -29,7 +32,7 @@ class CziReader(SlideReader):
         else:
             # Sem R: "níveis virtuais" por potências de 2 (igual deep zoom)
             # pare quando um dos lados ficar pequeno (<= 1024 px)
-            target_min = 1024
+            target_min = self._virtual_level_target_min
             bbox = self._czi.get_scene_bounding_box(self._S)
             downs = [1]
             while max(bbox.w / downs[-1], bbox.h / downs[-1]) > target_min:
@@ -45,7 +48,8 @@ class CziReader(SlideReader):
         self.info.update({
             "level_count": level_count,
             "level_dimensions": level_dimensions,
-            "level_downsamples": level_downsamples
+            "level_downsamples": level_downsamples,
+            "level_bounds": [(bbox.x, bbox.y)] * level_count
         })
 
     def _norm_tile_grid(
