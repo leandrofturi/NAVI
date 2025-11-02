@@ -252,9 +252,10 @@ class CziReader(SlideReader):
     ) -> np.ndarray:
         x, y = location
         w, h = size
+        level_x, level_y = self.info["level_bounds"][level]
 
-        xd = int(round(x * self._tissue_scale_factor))
-        yd = int(round(y * self._tissue_scale_factor))
+        xd = int(round((x - level_x) * self._tissue_scale_factor))
+        yd = int(round((y - level_y) * self._tissue_scale_factor))
         wd = max(1, int(round(w * self._tissue_scale_factor)))
         hd = max(1, int(round(h * self._tissue_scale_factor)))
 
@@ -263,7 +264,7 @@ class CziReader(SlideReader):
         x2, y2 = np.clip([xd + wd, yd + hd], [0, 0], [W, H])
 
         region = self._mask_reader[y1:y2, x1:x2]
-        return (region.astype(np.uint8) * 255)
+        return ((~region).astype(np.uint8) * 255)  # checar
 
     def tissue_mask(self, **masker_kwargs: dict) -> any:
         print("carregando tissue mask...", end=" ")
