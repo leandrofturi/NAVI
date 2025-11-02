@@ -7,7 +7,10 @@ matplotlib.use("TkAgg")
 
 
 slide_path = sys.argv[1]  # "CMB-MEL/MSB-00045-01-02.svs"
-slide_path = "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/MSB-00045-01-02.svs"
+slide_path = (
+    "/home/lfurlam/Documentos/TCGA-SKCM/download/"
+    "PKG-Biobank_CMB-MEL_v5/CMB-MEL/MSB-00045-01-02.svs"
+)
 
 slide = openslide.OpenSlide(slide_path)
 
@@ -20,9 +23,9 @@ print("Dimensão em cada nível:", slide.level_dimensions)
 print("Downsampling por nível:", slide.level_downsamples)
 
 
-################################################################################
+###############################################################################
 # Região
-################################################################################
+###############################################################################
 
 region = slide.read_region(
     location=(30000, 30000),  # coordenada x,y (pixels)
@@ -37,9 +40,9 @@ plt.axis("off")
 plt.show()
 
 
-################################################################################
+###############################################################################
 # Lâmina inteira
-################################################################################
+###############################################################################
 
 level = slide.level_count - 1
 print("Nível escolhido:", level)

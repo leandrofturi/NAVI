@@ -1,4 +1,5 @@
-import os, sys
+import os
+import sys
 import yaml
 from pathlib import Path
 from stable_baselines3 import PPO
@@ -23,7 +24,8 @@ if __name__ == "__main__":
 
     wsi_files = list_wsis(CFG["data"]["wsi_glob"])
     if not wsi_files:
-        raise SystemExit("Nenhum arquivo encontrado. Ajuste o caminho em wsi_glob.")
+        raise SystemExit("Nenhum arquivo encontrado. "
+                         "Ajuste o caminho em wsi_glob.")
 
     output_path = Path(ppo_folder_name(
         CFG["exp"]["name"],
@@ -39,7 +41,7 @@ if __name__ == "__main__":
             env = WSIObservationEnv(
                 wsi_files,
                 **CFG["env"],
-                auto_save_dir = f"steps-{rank+1}"
+                auto_save_dir=f"steps-{rank+1}"
             )
             env = GlobalPoolObs(env)
             # env = TimeLimit(env, max_episode_steps=20)
@@ -48,11 +50,13 @@ if __name__ == "__main__":
         return _fn
 
     n_envs = CFG["vec"]["n_envs"]
-    
+
     if n_envs == 1:
         env = make_env(seed=CFG["vec"]["seed"], rank=0)()
     else:
-        env = SubprocVecEnv([make_env(seed=CFG["vec"]["seed"], rank=i) for i in range(n_envs)])
+        env = SubprocVecEnv(
+            [make_env(seed=CFG["vec"]["seed"], rank=i) for i in range(n_envs)]
+        )
         env = VecMonitor(env, filename=None)
     model = PPO(
         "MlpPolicy", env,
@@ -63,7 +67,8 @@ if __name__ == "__main__":
     obs, info = env.reset()
     ep_r = 0.0
     while True:
-        # pega a ação mais provável / média (argmax em discreto; média da Gaussiana em contínuo)
+        # pega a ação mais provável / média (argmax em discreto
+        # média da Gaussiana em contínuo)
         action, _ = model.predict(obs, deterministic=False)
         obs, r, term, trunc, _ = env.step(action)
         ep_r += r
@@ -73,7 +78,7 @@ if __name__ == "__main__":
 
     # Visualização da trajetória aprendida
     env.render(save_path="ppo_observation_path.png", overlay="reward")
-    print(f"Figura salva em: ppo_observation_path.png")
+    print("Figura salva em: ppo_observation_path.png")
 
     os.chdir(str(current_directory))
 

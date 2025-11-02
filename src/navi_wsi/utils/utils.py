@@ -5,10 +5,10 @@ from datetime import datetime
 
 
 def list_wsis(
-        path_or_glob: str,
-        recursive: bool = True,
-        endswith: str = ".svs"
-    ) -> list[str]:
+    path_or_glob: str,
+    recursive: bool = True,
+    endswith: str = ".svs"
+) -> list[str]:
     """
     Aceita:
       - caminho de pasta (lista *.svs dentro)
@@ -17,7 +17,7 @@ def list_wsis(
     """
     if endswith[0] != '.':
         endswith = '.' + endswith
-    
+
     paths = []
     if os.path.isdir(path_or_glob):
         if recursive:
@@ -40,8 +40,8 @@ def load_labels_csv(labels_csv: str) -> dict[str, str]:
     labels_map = {}
     with open(labels_csv, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
-        assert "slide_path" in reader.fieldnames and "label" in reader.fieldnames, \
-            "CSV deve ter colunas: slide_path,label"
+        assert "slide_path" in reader.fieldnames and "label" in \
+            reader.fieldnames, "CSV deve ter colunas: slide_path,label"
         for row in reader:
             sp = row["slide_path"]
             lb = row["label"]
@@ -56,3 +56,16 @@ def ppo_folder_name(exp="ppo", env="WSIObservation", pool="gpoolv2", tag=None):
     tag = f"_{tag}" if tag else ""
     base = (f"runs/{exp}_{env}-{pool}{tag}_{ts}")
     return base
+
+
+def show_banner():
+    print(r"""
+
+███╗   ██╗ █████╗ ██╗   ██╗██╗
+████╗  ██║██╔══██╗██║   ██║██║
+██╔██╗ ██║███████║██║   ██║██║
+██║╚██╗██║██╔══██║╚██╗ ██╔╝██║
+██║ ╚████║██║  ██║ ╚████╔╝ ██║
+╚═╝  ╚═══╝╚═╝  ╚═╝  ╚═══╝  ╚═╝
+NAVI - Navigation for Attention-based Visual Insights
+""")

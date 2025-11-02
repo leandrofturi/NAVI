@@ -1,5 +1,4 @@
 import sys
-import numpy as np
 from tiatoolbox.wsicore.wsireader import WSIReader
 import matplotlib.pyplot as plt
 from PIL import Image
@@ -9,7 +8,10 @@ matplotlib.use("TkAgg")
 
 
 slide_path = sys.argv[1]  # "CMB-MEL/MSB-00045-01-02.svs"
-slide_path = "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/MSB-00045-01-02.svs"
+slide_path = (
+    "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/"
+    "CMB-MEL/MSB-00045-01-02.svs"
+)
 
 slide = WSIReader.open(slide_path)
 
@@ -19,9 +21,9 @@ print("Dimensão em cada nível:", slide.info.level_dimensions)
 print("Downsampling por nível:", slide.info.level_downsamples)
 
 
-################################################################################
+###############################################################################
 # Região
-################################################################################
+###############################################################################
 
 region = slide.read_region(
     location=(30000, 30000),  # coordenada x,y (pixels)
@@ -45,9 +47,9 @@ plt.axis("off")
 plt.show()
 
 
-################################################################################
+###############################################################################
 # Lâmina inteira
-################################################################################
+###############################################################################
 
 level0_w, level0_h = slide.info.level_dimensions[0]
 level0_mpp = slide.info.mpp[0]

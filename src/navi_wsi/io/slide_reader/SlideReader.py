@@ -15,16 +15,22 @@ class SlideReader(ABC):
 
     @abstractmethod
     def get_tile_grid_fixed(
-        self, nx: int, ny: int, level: int, 
-        limit: tuple[int,int] | None = None
-    ) -> list[tuple[int,int,int,int]]:
+        self, nx: int, ny: int, level: int,
+        limit: tuple[int, int] | None = None
+    ) -> list[tuple[int, int, int, int]]:
         pass
-    
+
     @abstractmethod
     def get_tile_grid(
         self, tile_size: int, level: int, stride: Optional[int],
-        limit: tuple[int,int] | None = None
-    ) -> list[tuple[int,int,int,int]]:
+        limit: tuple[int, int] | None = None
+    ) -> list[tuple[int, int, int, int]]:
+        pass
+
+    @abstractmethod
+    def get_tile_grid_annotation_geojson(
+        self, **kwargs: any
+    ) -> dict[int, any] | None:
         pass
 
     @abstractmethod
@@ -39,17 +45,21 @@ class SlideReader(ABC):
         pass
 
     @abstractmethod
+    def get_tissue_mask(self) -> np.ndarray | None:
+        pass
+
+    @abstractmethod
     def slide_thumbnail(self, **kwargs: any) -> any:
         pass
 
     @property
     def level_count(self):
         return self.info.get("level_count", 0)
-    
+
     @property
     def level_dimensions(self):
         return self.info.get("level_dimensions", [])
-    
+
     @property
     def level_downsamples(self):
         return self.info.get("level_downsamples", [])

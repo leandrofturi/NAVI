@@ -10,7 +10,9 @@ class GlobalPoolObs(ObservationWrapper):
     def __init__(self, env):
         super().__init__(env)
         feat_dim = env.feat_dim
-        self.observation_space = spaces.Box(low=0, high=1, shape=(feat_dim,), dtype=np.float32)
+        self.observation_space = spaces.Box(
+            low=0, high=1, shape=(feat_dim,), dtype=np.float32
+        )
 
     def observation(self, obs):
         return obs.mean(axis=0, keepdims=False).astype(np.float32)

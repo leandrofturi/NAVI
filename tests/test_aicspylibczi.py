@@ -3,6 +3,9 @@ import numpy as np
 from aicspylibczi import CziFile
 from PIL import Image
 import matplotlib.pyplot as plt
+import json
+from PIL import ImageDraw, ImageFont
+
 
 import matplotlib
 matplotlib.use("TkAgg")
@@ -30,7 +33,8 @@ print(dimensions)
 
 # 'C': (0, 1)
 #   - Canal (Channel)
-#   - Intervalo 0–1 -> apenas 1 canal presente (pode ser, por exemplo, uma fluorescência específica)
+#   - Intervalo 0–1 -> apenas 1 canal presente (pode ser, por exemplo, uma
+# fluorescência específica)
 #   - Em imagens multicanais, seria algo como (0, 3) para 3 canais
 
 # 'M': (0, 294)
@@ -55,14 +59,15 @@ czi.dims
 
 czi.size
 # (-1, -1, -1, -1, -1, -1)
-# Retorna -1 quando as dimensões não são uniformes entre cenas (ex: cada cena tem um número diferente de mosaicos)
-# Se todas as cenas fossem do mesmo tamanho, mostraria o tamanho real de cada dimensão
+# Retorna -1 quando as dimensões não são uniformes entre cenas (ex: cada cena
+# tem um número diferente de mosaicos)
+# Se todas as cenas fossem do mesmo tamanho, mostraria o tamanho real de cada
+# dimensão
 
 
-
-################################################################################
+###############################################################################
 # Região
-################################################################################
+###############################################################################
 
 
 bboxes = czi.get_all_mosaic_tile_bounding_boxes()
@@ -84,7 +89,6 @@ plt.axis("off")
 plt.show()
 
 
-
 img, shp = czi.read_image(A=2, X=1024, Y=1024, C=0, S=0, M=200)
 img.shape
 img = np.squeeze(img)
@@ -96,9 +100,9 @@ plt.axis("off")
 plt.show()
 
 
-################################################################################
+###############################################################################
 # Lâmina inteira
-################################################################################
+###############################################################################
 
 max_side = 1024
 ti = czi.get_mosaic_bounding_box()
@@ -114,7 +118,7 @@ plt.show()
 
 
 max_side = 1024
-ti = czi.get_mosaic_scene_bounding_box(1)
+ti = czi.get_mosaic_scene_bounding_box(0)
 scale = max_side / max(ti.w, ti.h)
 
 img = czi.read_mosaic((ti.x, ti.y, ti.w, ti.h), scale_factor=scale, C=0)
@@ -126,12 +130,9 @@ plt.axis("off")
 plt.show()
 
 
-################################################################################
+###############################################################################
 # Anotações
-################################################################################
-
-import json
-from PIL import Image, ImageDraw, ImageFont
+###############################################################################
 
 path = "/home/lfurlam/Documentos/PAD/E267212 L1.czi"
 ann_path = "/home/lfurlam/Documentos/PAD/E267212 L1.czi - ScanRegion0.geojson"
@@ -152,9 +153,11 @@ w_img, h_img = img.size
 sx = w_img / ti.w
 sy = h_img / ti.h
 
+
 def S(pt):
     x, y = pt
     return (x * sx, y * sy)
+
 
 draw = ImageDraw.Draw(img)
 font = ImageFont.load_default(size=16)
@@ -162,7 +165,8 @@ font = ImageFont.load_default(size=16)
 with open(ann_path, "r") as f:
     gj = json.load(f)
 
-def draw_geom_scaled(geom, label=None, color=(255,0,0), width=2):
+
+def draw_geom_scaled(geom, label=None, color=(255, 0, 0), width=2):
     t = geom["type"]
     label_pos = None
 
@@ -190,7 +194,10 @@ def draw_geom_scaled(geom, label=None, color=(255,0,0), width=2):
 
 for feat in gj.get("features", []):
     props = feat.get("properties", {})
-    label = props.get("label") or props.get("class") or props.get("type") or props.get("objectType")
+    label = (
+        props.get("label") or props.get("class") or props.get("type") or
+        props.get("objectType")
+    )
     draw_geom_scaled(feat["geometry"], label)
 
 

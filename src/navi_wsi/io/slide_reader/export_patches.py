@@ -15,7 +15,8 @@ def export_patches(
     img_format: str = "png",  # jpg tambem funciona
     jpeg_quality: int = 92,
 ):
-    out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     reader = get_image_reader(wsi_path)
     reader.load()
@@ -29,13 +30,16 @@ def export_patches(
     print(f"Levels: {_levels}")
 
     for _level in _levels:
-        rects = reader.get_tile_grid(tile_size=tile_size, level=_level, stride=stride)
+        rects = reader.get_tile_grid(
+            tile_size=tile_size, level=_level, stride=stride
+        )
 
         stem = Path(wsi_path).stem
         manifest_path = out_dir / f"{stem}_manifest.csv"
         with open(manifest_path, "w", newline="") as fh:
             writer = csv.DictWriter(fh, fieldnames=[
-                "wsi_id", "level", "x", "y", "w", "h", "tile_size", "stride", "filename"
+                "wsi_id", "level", "x", "y", "w", "h", "tile_size", "stride",
+                "filename"
             ])
             writer.writeheader()
 
