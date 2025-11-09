@@ -14,7 +14,8 @@ env:
   labels_csv: null
   seed: 0
   fixed_grid: [64, 64]
-  scan_level: 0
+  scan_level: 2
+  initial_features: 0.0
 
 vec:
   n_envs: 1

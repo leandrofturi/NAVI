@@ -196,7 +196,10 @@ class WSIObservationEnv(gym.Env):
             self.rects = self.slide.get_tile_grid(
                 self.tile_size, 0, self.stride
             )
-
+        self._pos = np.array(
+            [(r[0], r[1]) if r is not None else (np.nan, np.nan)
+             for r in self.rects]
+        )
         self._mask_sample_rects = np.array(
             [a is not None for a in self.rects], dtype=np.int8
         )
@@ -319,9 +322,28 @@ class WSIObservationEnv(gym.Env):
                 # atualização global simples p/ não visitados
                 not_visited_idx = np.where(~self.visited)[0]
                 if not_visited_idx.size > 0:
+                    cx, cy = rect[0], rect[1]
+                    tile_size = max(rect[2], rect[3])
+                    dist = np.linalg.norm(
+                        self._pos - np.array([cx, cy]), axis=1
+                    )
+                    # quanto menor a distancia, maior o peso
+                    proximity = np.exp(-dist / tile_size)
+                    proximity /= np.nanmax(proximity) + 1e-6
+                    proximity[np.isnan(proximity)] = 1e-6
+                    # self.features[not_visited_idx, 0:3] = (
+                    #     0.9 * self.features[not_visited_idx, 0:3] +
+                    #     0.1 * np.array([mr, mg, mb])[None, :]
+                    # )
                     self.features[not_visited_idx, 0:3] = (
-                        0.9 * self.features[not_visited_idx, 0:3] +
-                        0.1 * np.array([mr, mg, mb])[None, :]
+                        (
+                            (0.9 * proximity[not_visited_idx, None]) *
+                            self.features[not_visited_idx, 0:3]
+                        ) +
+                        (
+                            (0.1 * proximity[not_visited_idx, None]) *
+                            np.array([mr, mg, mb])[None, :]
+                        )
                     )
 
         # registre recompensa desse tile (se houve)
@@ -515,7 +537,7 @@ class WSIObservationEnv(gym.Env):
         tile_idx: int,
         out_dir: str,
         *,
-        save_tile: bool = True,
+        save_tile: bool = False,
         save_path_overlay: bool = True,
         tile_limit: tuple[int, int] | None = (1024, 1024),
         max_keep_steps: int = 500,

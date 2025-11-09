@@ -76,10 +76,6 @@ if __name__ == "__main__":
             break
     print("Recompensa do episódio (PPO):", ep_r)
 
-    # Visualização da trajetória aprendida
-    env.render(save_path="ppo_observation_path.png", overlay="reward")
-    print("Figura salva em: ppo_observation_path.png")
-
     os.chdir(str(current_directory))
 
     env.close()
