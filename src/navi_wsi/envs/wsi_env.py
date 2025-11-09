@@ -258,6 +258,9 @@ class WSIObservationEnv(gym.Env):
         if seed is not None:
             self.np_rng = np.random.default_rng(seed)
         if self.slide is not None:
+            out_png = f"obs{self.slide_idx}_step{self.steps}.png"
+            self.render(save_path=out_png)
+            print(f"figura salva em: {out_png}")
             self.slide = None
         self._open_random_slide()
         info = {
@@ -351,6 +354,11 @@ class WSIObservationEnv(gym.Env):
             print(e)
             pass
 
+        if terminated or truncated:
+            out_png = f"obs{self.slide_idx}_step{self.steps}.png"
+            self.render(save_path=out_png)
+            print(f"figura salva em: {out_png}")
+
         info = {
             "slide_path": self.wsi_paths[self.slide_idx],
             "label": self.current_label,
@@ -387,8 +395,6 @@ class WSIObservationEnv(gym.Env):
         rects_draw = []
         # down = float(self.slide.level_downsamples[self.level_scan])
         for rect in self.rects:
-            if rect is None:
-                continue
             rects_draw.append(rect)
             # (x, y, w, h) = rect
             # x0, y0 = int(round(x * down)), int(round(y * down))
@@ -435,7 +441,10 @@ class WSIObservationEnv(gym.Env):
                 norm = np.zeros_like(vals, dtype=np.float32)
                 norm[mask] = (vals[mask] - vmin) / denom
                 cmap = cm.get_cmap("magma")
-                for i, (x, y, w, h) in enumerate(rects_draw):
+                for i, rect in enumerate(rects_draw):
+                    if rect is None:
+                        continue
+                    (x, y, w, h) = rect
                     x0 = (x - level0_x) * sx
                     y0 = (y - level0_y) * sy
                     w0 = w * sx

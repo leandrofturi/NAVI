@@ -122,7 +122,6 @@ class TIAToolboxReader(SlideReader):
 
     def tissue_mask(self, **masker_kwargs: dict) -> any:
         print("carregando tissue mask...", end=" ", flush=True)
-        self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.6))
         # 4k
         self._tissue_max_side = int(masker_kwargs.get("tissue_max_side", 3840))
 
@@ -151,6 +150,10 @@ class TIAToolboxReader(SlideReader):
             self._tissue_units = "level"
 
         print("done!")
+
+        self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.1))
+        print("tissue threshold:", self.tissue_thresh)
+
         return self._mask_reader
 
     def get_tissue_mask(self) -> np.ndarray | None:
@@ -162,7 +165,7 @@ class TIAToolboxReader(SlideReader):
             return None
 
     def slide_thumbnail(self, max_side: int = 1024) -> np.ndarray:
-        print("gerando thumbnail...", end=" ", flush=True)
+        # print("gerando thumbnail...", end=" ", flush=True)
         level0_w, level0_h = self._slide.info.level_dimensions[0]
 
         thumb_np = None
@@ -184,5 +187,5 @@ class TIAToolboxReader(SlideReader):
             thumb_np = resize(thumb_np, size, anti_aliasing=True)
             thumb_np = (thumb_np * 255).astype(np.uint8)
 
-        print("done!")
+        # print("done!")
         return thumb_np

@@ -52,20 +52,6 @@ class CziReader(SlideReader):
             "level_bounds": [(bbox.x, bbox.y)] * level_count
         })
 
-    def _norm_tile_grid(
-        self, region: tuple[int, int, int, int], down: float,
-        limit: tuple[int, int] | None = None
-    ):
-
-        # down = down if down >= 1.0 else (1.0 / down)
-        (x, y, w, h) = region
-        x0, y0 = int(round(x * down)), int(round(y * down))
-        w0, h0 = int(round(w * down)), int(round(h * down))
-        if limit is not None:
-            w0 = min(int(limit[0]), max(1, w0))
-            h0 = min(int(limit[1]), max(1, h0))
-        return (x0, y0, w0, h0)
-
     def _apply_mask_reader(
         self, rects: list[tuple[int, int, int, int]], level_mask: int,
         fixed_grid: bool = False
@@ -98,12 +84,10 @@ class CziReader(SlideReader):
 
     def get_tile_grid_fixed(
         self, nx: int, ny: int, level: int,
-        limit: tuple[int, int] | None = None
     ) -> list[tuple[int, int, int, int]]:
         # Divide o nível de varredura em nx x ny células exatas (sem
         # faltar/duplicar)
         print("gerando tiles...", end=" ", flush=True)
-        down = float(self.level_downsamples[level])
 
         bbox = self._czi.get_mosaic_scene_bounding_box(self._S)
         x_min = bbox.x
@@ -125,7 +109,7 @@ class CziReader(SlideReader):
                 x0, x1 = xs[i], xs[i+1]
                 y0, y1 = ys[j], ys[j+1]
                 w, h = max(1, x1 - x0), max(1, y1 - y0)
-                rects.append(self._norm_tile_grid((x0, y0, w, h), down, limit))
+                rects.append((x0, y0, w, h))
         print("done!")
 
         if self._mask_reader is not None:
@@ -135,12 +119,10 @@ class CziReader(SlideReader):
 
     def get_tile_grid(
         self, tile_size: int, level: int, stride: Optional[int],
-        limit: tuple[int, int] | None = None
     ) -> list[tuple[int, int, int, int]]:
         # Gera lista de retângulos (x, y, w, h) que cobrem o nível de varredura
         print("gerando tiles...", end=" ", flush=True)
         stride = stride or tile_size
-        down = float(self.level_downsamples[level])
 
         bbox = self._czi.get_mosaic_scene_bounding_box(self._S)
         x_min = bbox.x
@@ -161,7 +143,7 @@ class CziReader(SlideReader):
                     tile_size if y + tile_size <= y_max
                     else max(1, int(y_max - y))
                 )
-                rects.append(self._norm_tile_grid((x, y, w, h), down, limit))
+                rects.append((x, y, w, h))
         print("done!")
 
         if self._mask_reader is not None:
@@ -255,7 +237,8 @@ class CziReader(SlideReader):
     def read_region(
         self, region: tuple[int, int, int, int], level: int,
     ) -> np.ndarray:
-        img = self._czi.read_mosaic(region, scale_factor=1.0, C=self._C)
+        down = 1.0 / float(self.info["level_downsamples"][level])
+        img = self._czi.read_mosaic(region, scale_factor=down, C=self._C)
         img = np.squeeze(img)
         return img
 
@@ -280,7 +263,6 @@ class CziReader(SlideReader):
 
     def tissue_mask(self, **masker_kwargs: dict) -> any:
         print("carregando tissue mask...", end=" ", flush=True)
-        self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.6))
         # 4k
         self._tissue_max_side = int(masker_kwargs.get("tissue_max_side", 3840))
 
@@ -292,6 +274,9 @@ class CziReader(SlideReader):
         self._mask_reader = masker.fit_transform([thumbnail])[0]
         print("done!")
 
+        self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.1))
+        print("tissue threshold:", self.tissue_thresh)
+
         return self._mask_reader
 
     def get_tissue_mask(self) -> np.ndarray | None:
@@ -300,7 +285,7 @@ class CziReader(SlideReader):
     def slide_thumbnail(
         self, max_side: int = 1024, scale: float | None = None
     ) -> np.ndarray:
-        print("gerando thumbnail...", end=" ", flush=True)
+        # print("gerando thumbnail...", end=" ", flush=True)
         ti = self._czi.get_mosaic_scene_bounding_box(self._S)
         if scale is None:
             scale = max_side / max(ti.w, ti.h)
@@ -309,6 +294,6 @@ class CziReader(SlideReader):
             region=(ti.x, ti.y, ti.w, ti.h), scale_factor=scale, C=self._C
         )
         img = np.squeeze(img)
-        print("done!")
+        # print("done!")
 
         return img

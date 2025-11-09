@@ -32,11 +32,11 @@ def main():
         wsi_files,
         scan_level=None,  # escolhe um nível intermediário automaticamente
         # tile_size=256,
-        fixed_grid=[3, 3],
+        fixed_grid=[32, 32],
         max_steps=5,
         reward_mode="tissue",
         labels_csv=labels_csv,
-        tissue_mask_only=False,
+        tissue_mask_only=True,
         initial_features=.0
     )
 
@@ -56,12 +56,7 @@ def main():
                 pbar.update(1)
 
         print(f"[Episódio {ep+1}] slide={info['slide_path']} "
-              f"label={info['label']} reward={total_r:.3f}")
-
-        # Visualização do caminho (salva PNG por episódio)
-        out_png = f"obs_path_ep{ep+1}.png"
-        env.render(save_path=out_png)
-        print(f"Figura salva em: {out_png}")
+              f"label={info['label']} reward={total_r:.3f}") 
 
     os.chdir(str(current_directory))
 
