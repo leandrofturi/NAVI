@@ -2,6 +2,7 @@ import os
 import glob
 import csv
 from datetime import datetime
+from pathlib import Path
 
 
 def list_wsis(
@@ -37,6 +38,7 @@ def load_labels_csv(labels_csv: str) -> dict[str, str]:
     Lê CSV com colunas: slide_path,label
     Retorna dict que aceita lookup por path completo OU basename.
     """
+    print(f"carregando '{Path(labels_csv).name}'...", end=" ", flush=True)
     labels_map = {}
     with open(labels_csv, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -48,6 +50,7 @@ def load_labels_csv(labels_csv: str) -> dict[str, str]:
             if sp:
                 labels_map[sp] = lb
                 labels_map[os.path.basename(sp)] = lb
+    print("done!")
     return labels_map
 
 
@@ -61,11 +64,11 @@ def ppo_folder_name(exp="ppo", env="WSIObservation", pool="gpoolv2", tag=None):
 def show_banner():
     print(r"""
 
-███╗   ██╗ █████╗ ██╗   ██╗██╗
-████╗  ██║██╔══██╗██║   ██║██║
-██╔██╗ ██║███████║██║   ██║██║
-██║╚██╗██║██╔══██║╚██╗ ██╔╝██║
-██║ ╚████║██║  ██║ ╚████╔╝ ██║
-╚═╝  ╚═══╝╚═╝  ╚═╝  ╚═══╝  ╚═╝
-NAVI - Navigation for Attention-based Visual Insights
+ ███╗   ██╗ █████╗ ██╗   ██╗██╗
+ ████╗  ██║██╔══██╗██║   ██║██║
+ ██╔██╗ ██║███████║██║   ██║██║
+ ██║╚██╗██║██╔══██║╚██╗ ██╔╝██║
+ ██║ ╚████║██║  ██║ ╚████╔╝ ██║
+ ╚═╝  ╚═══╝╚═╝  ╚═╝  ╚═══╝  ╚═╝
+ NAVI - Navigation for Attention-based Visual Insights
 """)

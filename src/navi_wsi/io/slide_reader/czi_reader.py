@@ -22,7 +22,7 @@ class CziReader(SlideReader):
         self._mask_reader = None
 
     def load(self):
-        print("carregando slide...", end=" ")
+        print("carregando slide...", end=" ", flush=True)
         self._czi = CziFile(self._path)
         self._dims = self._czi.get_dims_shape()
 
@@ -70,7 +70,7 @@ class CziReader(SlideReader):
         self, rects: list[tuple[int, int, int, int]], level_mask: int,
         fixed_grid: bool = False
     ):
-        print("aplicando tissue mask...", end=" ")
+        print("aplicando tissue mask...", end=" ", flush=True)
         kept = []
         pos_arr = []
         for (x, y, w, h) in rects:
@@ -102,7 +102,7 @@ class CziReader(SlideReader):
     ) -> list[tuple[int, int, int, int]]:
         # Divide o nível de varredura em nx x ny células exatas (sem
         # faltar/duplicar)
-        print("gerando tiles...", end=" ")
+        print("gerando tiles...", end=" ", flush=True)
         down = float(self.level_downsamples[level])
 
         bbox = self._czi.get_mosaic_scene_bounding_box(self._S)
@@ -138,8 +138,7 @@ class CziReader(SlideReader):
         limit: tuple[int, int] | None = None
     ) -> list[tuple[int, int, int, int]]:
         # Gera lista de retângulos (x, y, w, h) que cobrem o nível de varredura
-        print("gerando tiles...", end=" ")
-        level_w, level_h = self.level_dimensions[level]
+        print("gerando tiles...", end=" ", flush=True)
         stride = stride or tile_size
         down = float(self.level_downsamples[level])
 
@@ -172,8 +171,10 @@ class CziReader(SlideReader):
 
     def get_tile_grid_annotation_geojson(
         self, geojson_path: Path | str, rects: list[tuple[int, int, int, int]],
-        thresh: float = 0.8
-    ) -> dict[int, any] | None:
+        thresh: float = 0.5
+    ) -> dict[int, any]:
+        print(f"carregando '{Path(geojson_path).name}'...", end=" ",
+              flush=True)
         with open(geojson_path, "r") as f:
             gj = json.load(f)
 
@@ -188,6 +189,9 @@ class CziReader(SlideReader):
             )
             geoms.append(g)
             labels.append(lab)
+
+        if len(geoms) == 0:
+            return {}
 
         # agrupar por label e fazer união
         by_label = defaultdict(list)
@@ -228,15 +232,23 @@ class CziReader(SlideReader):
                 return best_label, best_frac
             return None, best_frac
 
+        bbox = self._czi.get_mosaic_scene_bounding_box(self._S)
+        x_min = bbox.x
+        y_min = bbox.y
         results = {}
-        for i, (x, y, w, h) in enumerate(rects):
-            lab, frac = label_for_roi(x, y, w, h)
+        for i, _rect in enumerate(rects):
+            if _rect is None:
+                continue
+            x, y, w, h = _rect
+            lab, frac = label_for_roi(x - x_min, y - y_min, w, h)
             if lab:
                 results[i] = {
                     "roi": (x, y, w, h),
                     "label": lab,
                     "coverage": frac
                 }
+        print("done!")
+        print(f"{len(results)} rois of {len(rects)}")
 
         return results
 
@@ -267,7 +279,7 @@ class CziReader(SlideReader):
         return ((~region).astype(np.uint8) * 255)  # checar
 
     def tissue_mask(self, **masker_kwargs: dict) -> any:
-        print("carregando tissue mask...", end=" ")
+        print("carregando tissue mask...", end=" ", flush=True)
         self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.6))
         # 4k
         self._tissue_max_side = int(masker_kwargs.get("tissue_max_side", 3840))
@@ -288,7 +300,7 @@ class CziReader(SlideReader):
     def slide_thumbnail(
         self, max_side: int = 1024, scale: float | None = None
     ) -> np.ndarray:
-        print("gerando thumbnail...", end=" ")
+        print("gerando thumbnail...", end=" ", flush=True)
         ti = self._czi.get_mosaic_scene_bounding_box(self._S)
         if scale is None:
             scale = max_side / max(ti.w, ti.h)

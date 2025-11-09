@@ -13,7 +13,7 @@ class TIAToolboxReader(SlideReader):
         self._mask_reader = None
 
     def load(self):
-        print("carregando slide...", end=" ")
+        print("carregando slide...", end=" ", flush=True)
         self._slide = WSIReader.open(self._path)
         print("done!")
 
@@ -24,25 +24,11 @@ class TIAToolboxReader(SlideReader):
             "level_bounds": [(0, 0)] * self._slide.info.level_count
         })
 
-    def _norm_tile_grid(
-        self, region: tuple[int, int, int, int], down: float,
-        limit: tuple[int, int] | None = None
-    ):
-
-        # down = down if down >= 1.0 else (1.0 / down)
-        (x, y, w, h) = region
-        x0, y0 = int(round(x * down)), int(round(y * down))
-        w0, h0 = int(round(w * down)), int(round(h * down))
-        if limit is not None:
-            w0 = min(int(limit[0]), max(1, w0))
-            h0 = min(int(limit[1]), max(1, h0))
-        return (x0, y0, w0, h0)
-
     def _apply_mask_reader(
         self, rects: list[tuple[int, int, int, int]], level_mask: int,
         fixed_grid: bool = False
     ):
-        print("aplicando tissue mask...", end=" ")
+        print("aplicando tissue mask...", end=" ", flush=True)
         kept = []
         pos_arr = []
         for (x, y, w, h) in rects:
@@ -69,14 +55,12 @@ class TIAToolboxReader(SlideReader):
         return kept
 
     def get_tile_grid_fixed(
-        self, nx: int, ny: int, level: int,
-        limit: tuple[int, int] | None = None
+        self, nx: int, ny: int, level: int
     ) -> list[tuple[int, int, int, int]]:
         # Divide o nível de varredura em nx x ny células exatas (sem
         # faltar/duplicar)
-        print("gerando tiles...", end=" ")
+        print("gerando tiles...", end=" ", flush=True)
         level_w, level_h = self.level_dimensions[level]
-        down = float(self.level_downsamples[level])
 
         xs = [int(math.floor(i * level_w / nx)) for i in range(nx)] + [level_w]
         ys = [int(math.floor(j * level_h / ny)) for j in range(ny)] + [level_h]
@@ -86,7 +70,7 @@ class TIAToolboxReader(SlideReader):
                 x0, x1 = xs[i], xs[i+1]
                 y0, y1 = ys[j], ys[j+1]
                 w, h = max(1, x1 - x0), max(1, y1 - y0)
-                rects.append(self._norm_tile_grid((x0, y0, w, h), down, limit))
+                rects.append((x0, y0, w, h))
         print("done!")
 
         if self._mask_reader is not None:
@@ -96,13 +80,11 @@ class TIAToolboxReader(SlideReader):
 
     def get_tile_grid(
         self, tile_size: int, level: int, stride: Optional[int],
-        limit: tuple[int, int] | None = None
     ) -> list[tuple[int, int, int, int]]:
         # Gera lista de retângulos (x, y, w, h) que cobrem o nível de varredura
-        print("gerando tiles...", end=" ")
+        print("gerando tiles...", end=" ", flush=True)
         level_w, level_h = self.level_dimensions[level]
         stride = stride or tile_size
-        down = float(self.level_downsamples[level])
 
         xs = list(range(0, level_w, stride))
         ys = list(range(0, level_h, stride))
@@ -117,7 +99,7 @@ class TIAToolboxReader(SlideReader):
                     tile_size if y + tile_size <= level_h
                     else max(1, level_h - y)
                 )
-                rects.append(self._norm_tile_grid((x, y, w, h), down, limit))
+                rects.append((x, y, w, h))
         print("done!")
 
         if self._mask_reader is not None:
@@ -128,18 +110,18 @@ class TIAToolboxReader(SlideReader):
     def get_tile_grid_annotation_geojson(
         self, anno_path: Path | str, rects: list[tuple[int, int, int, int]],
         thresh: float = 0.8
-    ) -> dict[int, any] | None:
-        return None
+    ) -> dict[int, any]:
+        return {}
 
     def read_region(
         self, region: tuple[int, int, int, int], level: int,
     ) -> np.ndarray:
-        return self._slide.read_region(
-            (region[0], region[1]), level, (region[2], region[3])
-        )
+        down = self._slide.info.level_downsamples[level]
+        w0, h0 = int(round(region[2] / down)), int(round(region[3] / down))
+        return self._slide.read_region((region[0], region[1]), level, (w0, h0))
 
     def tissue_mask(self, **masker_kwargs: dict) -> any:
-        print("carregando tissue mask...", end=" ")
+        print("carregando tissue mask...", end=" ", flush=True)
         self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.6))
         # 4k
         self._tissue_max_side = int(masker_kwargs.get("tissue_max_side", 3840))
@@ -180,7 +162,7 @@ class TIAToolboxReader(SlideReader):
             return None
 
     def slide_thumbnail(self, max_side: int = 1024) -> np.ndarray:
-        print("gerando thumbnail...", end=" ")
+        print("gerando thumbnail...", end=" ", flush=True)
         level0_w, level0_h = self._slide.info.level_dimensions[0]
 
         thumb_np = None

@@ -5,15 +5,16 @@ exp:
 
 data:
   # Glob com os seus .svs
-  wsi_glob: "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/*.svs"
-  # wsi_glob: "/home/lfurlam/Documentos/PAD/*.czi"
+  # wsi_glob: "/home/lfurlam/Documentos/TCGA-SKCM/download/PKG-Biobank_CMB-MEL_v5/CMB-MEL/*.svs"
+  wsi_glob: "/home/lfurlam/Documentos/PAD/*.czi"
 
 env:
   max_steps: 0.8
-  reward_mode: "tissue"
+  reward_mode: "mixed"
   labels_csv: null
   seed: 0
-  fixed_grid: [32, 32]
+  fixed_grid: [64, 64]
+  scan_level: 0
 
 vec:
   n_envs: 1

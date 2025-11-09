@@ -2,8 +2,12 @@
 import os
 os.environ["NO_ALBUMENTATIONS_UPDATE"] = "1"
 
+import matplotlib as mpl
+mpl.use("Agg", force=True)
+
 import gc
 import math
+from pathlib import Path
 from typing import Iterable, Optional
 from collections import deque
 import numpy as np
@@ -41,13 +45,13 @@ class WSIObservationEnv(gym.Env):
         tile_size: int = 512,
         stride: int | None = None,
         obs_downsample: int = 64,
-        zoom_read_limit: tuple[int, int] = (1024, 1024),
         max_steps: float = 0.2,  # se <= 1, area do slide. > 1, iterações
         reward_mode: str = "tissue",  # "tissue" | "final_label" | "mixed"
         slide_sampling: str = "random",  # "random" | "sequential"
         fixed_grid: tuple[int, int] | None = None,
         labels_csv: str | None = None,  # caminho p/ CSV com slide_path,label
         positive_labels: Iterable[str] = ("1", "true", "pos", "positive"),
+        initial_features: float | None = None,
         tissue_reward_scale: float = 1.0,
         tissue_mask_only: bool = True,
         tissue_mask_kwargs: Optional[dict] = None,
@@ -69,9 +73,6 @@ class WSIObservationEnv(gym.Env):
         self.tile_size = int(tile_size)
         self.stride = int(stride) if stride is not None else None
         self.obs_downsample = int(obs_downsample)
-        self.zoom_read_limit = (
-            int(zoom_read_limit[0]), int(zoom_read_limit[1])
-        )
         self._in_max_steps = max_steps
         self.max_steps = int(max_steps)
 
@@ -85,6 +86,7 @@ class WSIObservationEnv(gym.Env):
         # Recompensa / rótulos
         assert reward_mode in {"tissue", "final_label", "mixed"}
         self.reward_mode = reward_mode
+        self.initial_features = initial_features
         self.tissue_reward_scale = float(tissue_reward_scale)
         self.label_reward_positive = float(label_reward_positive)
         self.label_reward_negative = float(label_reward_negative)
@@ -142,6 +144,18 @@ class WSIObservationEnv(gym.Env):
             self.labels_map.get(os.path.basename(path))
         )
 
+    def _geojson_for_path(self, path: str) -> dict[int, any] | None:
+        _path = Path(path)
+        base = _path.with_suffix('')
+        folder = _path.parent
+        geojson_files = list(folder.glob(base.name + '*.geojson'))
+
+        maps = {}
+        for f in geojson_files:
+            map = self.slide.get_tile_grid_annotation_geojson(f, self.rects)
+            maps.update(map)
+        return maps
+
     def _pick_slide_idx(self):
         if self.slide_sampling == "sequential":
             idx = int(self._order[self._seq_ptr])
@@ -177,13 +191,12 @@ class WSIObservationEnv(gym.Env):
         w_scan, h_scan = self.slide.level_dimensions[self.level_scan]
         if self.fixed_grid is not None:
             nx, ny = self.fixed_grid
-            self.rects = self.slide.get_tile_grid_fixed(
-                nx, ny, self.level_scan
-            )
+            self.rects = self.slide.get_tile_grid_fixed(nx, ny, 0)
         else:
             self.rects = self.slide.get_tile_grid(
-                self.tile_size, self.level_scan, self.stride
+                self.tile_size, 0, self.stride
             )
+
         self._mask_sample_rects = np.array(
             [a is not None for a in self.rects], dtype=np.int8
         )
@@ -203,31 +216,38 @@ class WSIObservationEnv(gym.Env):
             if self._in_max_steps <= 1:
                 self.max_steps = math.ceil(self._in_max_steps * n_tiles)
 
+        # Rótulo do episódio
+        self.current_label = self._label_for_path(path)
+
+        # Checa existência de geojson anotado
+        self.geojson_rects_label = self._geojson_for_path(path)
+
         # Extrai features iniciais (RGB médio) do nível 0 com downsample
+        print(f"extraindo features iniciais...", end=" ", flush=True)
         feats = np.zeros((n_tiles, self.feat_dim), dtype=np.float32)
-        for i, _rect in enumerate(self.rects):
-            if _rect is None:
-                continue
-            (x, y, w, h) = _rect
-            region = self.slide.read_region((x, y, w, h), 0)
-            small = np.resize(
-                region, (self.obs_downsample, self.obs_downsample, 3)
-            )
-            mr, mg, mb, xn, yn = tile_rgb_reward(
-                small, (x, y, w, h), (w_scan, h_scan)
-            )
-            feats[i, :] = (mr, mg, mb, xn, yn, 0.0)
+        if self.initial_features is not None:
+            feats.fill(self.initial_features)
+        else:
+            for i, rect in enumerate(self.rects):
+                if rect is None:
+                    continue
+                region = self.slide.read_region(rect, self.level_scan)
+                small = np.resize(
+                    region, (self.obs_downsample, self.obs_downsample, 3)
+                )
+                mr, mg, mb, xn, yn = tile_rgb_reward(
+                    small, rect, (w_scan, h_scan)
+                )
+                feats[i, :] = (mr, mg, mb, xn, yn, 0.0)
 
         self.features = feats
         self.visited = np.zeros((n_tiles,), dtype=bool)
         self.steps = 0
         self._visited_order = []
+        print("done!")
 
         # Recompensa imediata por tile
         self._tile_rewards = np.full((n_tiles,), np.nan, dtype=np.float32)
-
-        # Rótulo do episódio
-        self.current_label = self._label_for_path(path)
 
         # limpa cache de thumbnail
         self._last_thumb = None
@@ -242,7 +262,10 @@ class WSIObservationEnv(gym.Env):
         self._open_random_slide()
         info = {
             "slide_path": self.wsi_paths[self.slide_idx],
-            "label": self.current_label
+            "label": self.current_label,
+            "annotation_label": self.geojson_rects_label.get(
+                self.slide_idx, None
+            )
         }
         return self.features.copy(), info
 
@@ -278,18 +301,15 @@ class WSIObservationEnv(gym.Env):
                 # penaliza re-visita
                 reward += -0.1
             else:
-                _rect = self.rects[action]
-                (x, y, w, h) = _rect
-                rw = min(self.zoom_read_limit[0], max(1, w))
-                rh = min(self.zoom_read_limit[1], max(1, h))
-                region0 = self.slide.read_region((x, y, rw, rh), 0)
-                frac = tile_tissue_fraction(region0)
+                rect = self.rects[action]
+                region = self.slide.read_region(rect, self.level_scan)
+                frac = tile_tissue_fraction(region)
                 step_reward = self.tissue_reward_scale * frac
                 reward += step_reward
                 tile_r = step_reward
 
                 # atualização local RGB + visited
-                mr, mg, mb, _, _ = tile_rgb_reward(region0)
+                mr, mg, mb, _, _ = tile_rgb_reward(region)
                 self.features[action, 0:3] = (mr, mg, mb)
                 self.features[action, 5] = 1.0
 
@@ -322,6 +342,8 @@ class WSIObservationEnv(gym.Env):
                     self.label_reward_positive if lbl_ok
                     else self.label_reward_negative
                 )
+            elif action in self.geojson_rects_label:
+                reward += self.label_reward_positive
 
         try:
             self.save_visit(self.steps, action, self.auto_save_dir)
@@ -331,7 +353,8 @@ class WSIObservationEnv(gym.Env):
 
         info = {
             "slide_path": self.wsi_paths[self.slide_idx],
-            "label": self.current_label
+            "label": self.current_label,
+            "annotation_label": self.geojson_rects_label.get(action, None)
         }
         return self.features.copy(), reward, terminated, truncated, info
 
@@ -361,7 +384,16 @@ class WSIObservationEnv(gym.Env):
                                "step().")
 
         # mapeia os rects do level_scan -> nivel 0
-        rects_draw = self.rects        
+        rects_draw = []
+        # down = float(self.slide.level_downsamples[self.level_scan])
+        for rect in self.rects:
+            if rect is None:
+                continue
+            rects_draw.append(rect)
+            # (x, y, w, h) = rect
+            # x0, y0 = int(round(x * down)), int(round(y * down))
+            # w0, h0 = int(round(w * down)), int(round(h * down))
+            # rects_draw.append((x0, y0, w0, h0))
 
         # thumbnail (cache)
         if self._last_thumb is None:
@@ -403,10 +435,7 @@ class WSIObservationEnv(gym.Env):
                 norm = np.zeros_like(vals, dtype=np.float32)
                 norm[mask] = (vals[mask] - vmin) / denom
                 cmap = cm.get_cmap("magma")
-                for i, _rect in enumerate(rects_draw):
-                    if _rect is None:
-                        continue
-                    (x, y, w, h) = _rect
+                for i, (x, y, w, h) in enumerate(rects_draw):
                     x0 = (x - level0_x) * sx
                     y0 = (y - level0_y) * sy
                     w0 = w * sx
@@ -503,17 +532,16 @@ class WSIObservationEnv(gym.Env):
         saved_paths = []
 
         if save_tile:
-            _rect = self.rects[tile_idx]
-            if _rect is None:
-                return []
-            tile_img = self.slide.read_region(_rect, self.level_scan)
-            tile_img = Image.fromarray(tile_img, mode="RGB")
-            tile_path = os.path.join(
-                out_dir,
-                f"step_{int(step_idx):03d}_tile_{int(tile_idx):05d}.png"
-            )
-            tile_img.save(tile_path)
-            saved_paths.append(tile_path)
+            rect = self.rects[tile_idx]
+            if rect is not None:
+                tile_img = self.slide.read_region(rect, self.level_scan)
+                tile_img = Image.fromarray(tile_img, mode="RGB")
+                tile_path = os.path.join(
+                    out_dir,
+                    f"step_{int(step_idx):03d}_tile_{int(tile_idx):05d}.png"
+                )
+                tile_img.save(tile_path)
+                saved_paths.append(tile_path)
 
         if save_path_overlay:
             overlay_path = os.path.join(

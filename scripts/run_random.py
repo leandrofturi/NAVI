@@ -1,5 +1,6 @@
 import os
 import sys
+import shutil
 from pathlib import Path
 from tqdm import tqdm
 from navi_wsi.utils import list_wsis
@@ -18,6 +19,8 @@ if len(sys.argv) > 2:
     labels_csv = sys.argv[2]
 
 output_path = Path("runs/random")
+if os.path.exists(output_path):
+    shutil.rmtree(output_path)
 output_path.mkdir(parents=True, exist_ok=True)
 current_directory = Path.cwd()
 
@@ -27,13 +30,14 @@ def main():
 
     env = WSIObservationEnv(
         wsi_files,
-        scan_level=0,  # escolhe um nível intermediário automaticamente
+        scan_level=None,  # escolhe um nível intermediário automaticamente
         # tile_size=256,
-        fixed_grid=[32, 32],
+        fixed_grid=[3, 3],
         max_steps=5,
         reward_mode="tissue",
         labels_csv=labels_csv,
-        tissue_mask_only=True
+        tissue_mask_only=False,
+        initial_features=.0
     )
 
     for ep in range(n_runs):
