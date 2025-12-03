@@ -236,6 +236,7 @@ class CziReader(SlideReader):
 
     def read_region(
         self, region: tuple[int, int, int, int], level: int,
+        size: tuple[int, int] | None = None
     ) -> np.ndarray:
         down = 1.0 / float(self.info["level_downsamples"][level])
         img = self._czi.read_mosaic(region, scale_factor=down, C=self._C)
@@ -281,6 +282,11 @@ class CziReader(SlideReader):
 
     def get_tissue_mask(self) -> np.ndarray | None:
         return self._mask_reader
+
+    def is_valid_pos_mask(
+        self, region: tuple[int, int, int, int], level: int
+    ) -> bool:
+        return True
 
     def slide_thumbnail(
         self, max_side: int = 1024, scale: float | None = None

@@ -115,10 +115,14 @@ class TIAToolboxReader(SlideReader):
 
     def read_region(
         self, region: tuple[int, int, int, int], level: int,
+        size: tuple[int, int] | None = None
     ) -> np.ndarray:
-        down = self._slide.info.level_downsamples[level]
-        w0, h0 = int(round(region[2] / down)), int(round(region[3] / down))
-        return self._slide.read_region((region[0], region[1]), level, (w0, h0))
+        if size is None:
+            down = self._slide.info.level_downsamples[level]
+            _size = int(round(region[2] / down)), int(round(region[3] / down))
+        else:
+            _size = size
+        return self._slide.read_region((region[0], region[1]), level, _size)
 
     def tissue_mask(self, **masker_kwargs: dict) -> any:
         print("carregando tissue mask...", end=" ", flush=True)
@@ -151,7 +155,7 @@ class TIAToolboxReader(SlideReader):
 
         print("done!")
 
-        self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.1))
+        self.tissue_thresh = float(masker_kwargs.get("tissue_thresh", 0.4))
         print("tissue threshold:", self.tissue_thresh)
 
         return self._mask_reader
@@ -163,6 +167,16 @@ class TIAToolboxReader(SlideReader):
             ).astype(np.uint8)
         else:
             return None
+
+    def is_valid_pos_mask(
+        self, region: tuple[int, int, int, int], level: int
+    ) -> bool:
+        x, y, w, h = region
+        m_arr = self._mask_reader.read_region((x, y), level, (w, h))
+        pos = (m_arr > 0).mean()
+        if pos > self.tissue_thresh:
+            return True
+        return False
 
     def slide_thumbnail(self, max_side: int = 1024) -> np.ndarray:
         # print("gerando thumbnail...", end=" ", flush=True)

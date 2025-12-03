@@ -1,3 +1,3 @@
-from .wsi_env import WSIObservationEnv
+from .wsi_envV2 import WSIObservationEnv
 
 __all__ = ["WSIObservationEnv"]

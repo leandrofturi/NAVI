@@ -30,14 +30,11 @@ def main():
 
     env = WSIObservationEnv(
         wsi_files,
-        scan_level=None,  # escolhe um nível intermediário automaticamente
-        # tile_size=256,
-        fixed_grid=[32, 32],
-        max_steps=5,
+        tile_size=512,
+        max_steps=50,
         reward_mode="tissue",
         labels_csv=labels_csv,
         tissue_mask_only=True,
-        initial_features=.0
     )
 
     for ep in range(n_runs):
@@ -51,6 +48,7 @@ def main():
                 obs, r, term, trunc, info = env.step(action)
                 total_r += r
                 if term or trunc:
+                    pbar.update(1)
                     break
                 iter += 1
                 pbar.update(1)

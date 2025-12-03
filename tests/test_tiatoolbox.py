@@ -1,4 +1,5 @@
 import sys
+import numpy as np
 from tiatoolbox.wsicore.wsireader import WSIReader
 import matplotlib.pyplot as plt
 from PIL import Image
@@ -64,3 +65,14 @@ thumb.size
 plt.imshow(thumb)
 plt.axis("off")
 plt.show()
+
+
+###############################################################################
+# OTSU
+###############################################################################
+
+mask = slide.tissue_mask()
+thumb_np = mask.slide_thumbnail().astype(np.uint8)
+coords = np.argwhere(thumb_np > 0)
+first_y, first_x = coords[0]   # (linha, coluna)
+print(first_x, first_y)

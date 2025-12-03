@@ -35,7 +35,8 @@ class SlideReader(ABC):
 
     @abstractmethod
     def read_region(
-        self, region: tuple[int, int, int, int], level: int
+        self, region: tuple[int, int, int, int], level: int,
+        size: tuple[int, int] | None = None
     ) -> np.ndarray:
         # (x,y,w,h)
         pass
@@ -46,6 +47,12 @@ class SlideReader(ABC):
 
     @abstractmethod
     def get_tissue_mask(self) -> np.ndarray | None:
+        pass
+
+    @abstractmethod
+    def is_valid_pos_mask(
+        self, region: tuple[int, int, int, int], level: int
+    ) -> bool:
         pass
 
     @abstractmethod
