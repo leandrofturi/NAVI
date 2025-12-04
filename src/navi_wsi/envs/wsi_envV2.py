@@ -297,13 +297,13 @@ class WSIObservationEnv(gym.Env):
         level_x, level_y = self.slide.level_bounds[self.level]
         level_w, level_h = self.slide.level_dimensions[self.level]
         if action == 2:   # up
-            self.y = max(level_y, self.y - step_size)
+            self.y = (self.y - step_size - level_y) % level_h + level_y
         elif action == 3: # down
-            self.y += step_size
+            self.y = (self.y + step_size - level_y) % level_h + level_y
         elif action == 4: # left
-            self.x = max(level_x, self.x - step_size)
+            self.x = (self.x - step_size - level_x) % level_w + level_x
         elif action == 5: # right
-            self.x += step_size
+            self.x = (self.x + step_size - level_x) % level_w + level_x
         elif action == 6: # jump
             self.x = int(self.np_rng.integers(level_x, level_x + level_w))
             self.y = int(self.np_rng.integers(level_y, level_y + level_h))
