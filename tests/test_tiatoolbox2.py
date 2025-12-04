@@ -10,7 +10,9 @@ matplotlib.use("TkAgg")
 
 slide_path = sys.argv[1]  # "CMB-MEL/MSB-00045-01-02.svs"
 slide_path = (
-    "/home/lfurlam/Documentos/NDB-UFES An oral cancer and leukoplakia dataset composed of histopathological images and patient data/images/0000.png"
+    "/home/lfurlam/Documentos/"
+    "NDB-UFES An oral cancer and leukoplakia dataset composed of "
+    "histopathological images and patient data/images/0000.png"
 )
 
 slide = WSIReader.open(slide_path)

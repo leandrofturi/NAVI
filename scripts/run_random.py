@@ -31,7 +31,7 @@ def main():
     env = WSIObservationEnv(
         wsi_files,
         tile_size=512,
-        max_steps=50,
+        max_steps=30,
         reward_mode="tissue",
         labels_csv=labels_csv,
         tissue_mask_only=True,
@@ -54,7 +54,7 @@ def main():
                 pbar.update(1)
 
         print(f"[Episódio {ep+1}] slide={info['slide_path']} "
-              f"label={info['label']} reward={total_r:.3f}") 
+              f"label={info['label']} reward={total_r:.3f}")
 
     os.chdir(str(current_directory))
 

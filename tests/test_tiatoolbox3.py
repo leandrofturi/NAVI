@@ -3,7 +3,6 @@ import numpy as np
 from tiatoolbox.wsicore.wsireader import WSIReader
 import matplotlib.pyplot as plt
 from PIL import Image
-from skimage.transform import resize
 
 import matplotlib
 matplotlib.use("TkAgg")
@@ -88,4 +87,3 @@ region = Image.fromarray(region, mode="RGB")
 plt.imshow(region)
 plt.axis("off")
 plt.show()
-

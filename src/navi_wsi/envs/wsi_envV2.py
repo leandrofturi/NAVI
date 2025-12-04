@@ -410,14 +410,13 @@ class WSIObservationEnv(gym.Env):
         fig, ax = plt.subplots(figsize=fig_size)
         ax.imshow(thumb)
 
-        if show_mask:
-            down = self.slide.level_downsamples[self.zoom_levels[0]]
-            msz = int(self.tile_size * down)
-            rects = self.slide.get_tile_grid_fixed(
-                msz, msz, self.zoom_levels[0]
+        n_visited = len(self.visited_region)
+        if show_mask and self._mask_reader is not None:
+            # down = self.slide.level_downsamples[self.zoom_levels[0]]
+            rects = self.slide.get_tile_grid(
+                self.tile_size, self.zoom_levels[-1], None
             )
             self.visited_region.extend(rects)
-            self._tile_rewards.extend([None] * len(rects))
 
         if (
             overlay == "reward" and hasattr(self, "_tile_rewards") and
@@ -437,7 +436,7 @@ class WSIObservationEnv(gym.Env):
                     y0 = (y - level0_y) * sy
                     w0 = w * sx
                     h0 = h * sy
-                    if mask[i]:
+                    if i < n_visited and mask[i]:
                         fc = cmap(float(norm[i]))
                         rect = patches.Rectangle(
                             (x0, y0), w0, h0, linewidth=0.75,
@@ -449,7 +448,7 @@ class WSIObservationEnv(gym.Env):
                             edgecolor="black", facecolor="none", alpha=0.8
                         )
                     ax.add_patch(rect)
-                    if annotate and mask[i]:
+                    if i < n_visited and annotate and mask[i]:
                         ax.text(
                             x0 + w0/2, y0 + h0/2, f"{norm[i]:.2f}",
                             ha="center", va="center", fontsize=6,
@@ -464,8 +463,10 @@ class WSIObservationEnv(gym.Env):
                 cbar = plt.colorbar(sm, ax=ax, fraction=0.035, pad=0.01)
                 cbar.set_label("Recompensa normalizada", fontsize=8)
 
-        cmap_path = cm.get_cmap("viridis", len(self.visited_region))
+        cmap_path = cm.get_cmap("viridis", n_visited)
         for step, (x, y, w, h) in enumerate(self.visited_region):
+            if step >= n_visited:
+                break
             x0 = (x - level0_x) * sx
             y0 = (y - level0_y) * sy
             w0 = w * sx
@@ -477,19 +478,13 @@ class WSIObservationEnv(gym.Env):
             ax.add_patch(rect)
         ax.text(5, 20, "Start", color=cmap_path(0), fontsize=10,
                 weight="bold", bbox=dict(fc="white", alpha=0.6))
-        ax.text(100, 20, "End", color=cmap_path(len(self.visited_region)-1),
+        ax.text(100, 20, "End", color=cmap_path(n_visited-1),
                 fontsize=10, weight="bold",
                 bbox=dict(fc="white", alpha=0.6))
 
         ax.set_axis_off()
         plt.savefig(save_path, dpi=dpi, bbox_inches="tight")
         plt.close(fig)
-
-    def get_tile_rect(self, idx: int):
-        """Retorna (x, y, w, h) no nível de varredura (self.level)."""
-        if self.visited_region is None:
-            raise RuntimeError("Tiles ainda não gerados (chame reset()).")
-        return self.visited_region[int(idx)]
 
     def save_visit(
         self,
